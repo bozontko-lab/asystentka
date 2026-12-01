@@ -1758,3 +1758,96 @@ fn licznik_dzwieku_przezywa_restart_i_obs_przerywa_odcinek_dzwieku() {
     assert_eq!(s.dzwiek_s, 600 + 5 * 60, "10 min przed OBS i 5 min po, do ostatniego zapisu");
     assert_eq!(s.dzwiek_od, None, "po awarii dźwięk nie gra");
 }
+
+// ---- etap 3: licznik z Hubu ---------------------------------------------------------------
+
+/// Dzień z zatwierdzonym planem; zdarzenia z powitania i wyboru już odebrane.
+fn lista_o_dziewiatej(sr: &Srodowisko) -> Rdzen {
+    let mut r = sr.rdzen(t("09:00:00"));
+    zacznij_dzien(&mut r, "09:00:00");
+    r.wez_zdarzenia();
+    r
+}
+
+#[test]
+fn start_z_hubu_bez_sesji_zaczyna_prace_i_dopisuje_zadanie_do_planu() {
+    let sr = Srodowisko::nowe();
+    let mut r = lista_o_dziewiatej(&sr);
+    assert!(!r.dz.plan.contains(&mail()));
+    r.rozpocznij_z_hubu(&mail(), false, t("09:10:00")).unwrap();
+    assert_eq!(r.stan(), Stan::Praca);
+    let s = r.migawka().sesja.unwrap();
+    assert_eq!((s.projekt.as_str(), s.zadanie.as_str()), ("Inbox", "Odpisać na maila od montażysty"));
+    assert!(r.dz.plan.contains(&mail()), "zadanie spoza planu trafia do planu, jak przy starcie z listy");
+    assert_eq!(dymki(&mut r), ["start"]);
+}
+
+#[test]
+fn start_z_hubu_przy_innej_sesji_bez_zgody_niczego_nie_zmienia() {
+    let sr = Srodowisko::nowe();
+    let mut r = lista_o_dziewiatej(&sr);
+    r.rozpocznij(&montaz(), t("09:10:00")).unwrap();
+    let blad = r.rozpocznij_z_hubu(&miniatura(), false, t("09:30:00")).unwrap_err();
+    assert!(blad.contains("Montaż: plansze 1–5"), "komunikat mówi, co mierzy licznik: {blad}");
+    assert_eq!(r.migawka().sesja.unwrap().zadanie, "Montaż: plansze 1–5");
+    assert_eq!(sr.zadania(), ZADANIA);
+}
+
+#[test]
+fn przelaczenie_z_hubu_zapisuje_biezaca_sesje_jak_przerwij_i_zaczyna_nowa() {
+    let sr = Srodowisko::nowe();
+    let mut r = lista_o_dziewiatej(&sr);
+    r.rozpocznij(&montaz(), t("09:10:00")).unwrap();
+    r.wez_zdarzenia();
+    r.rozpocznij_z_hubu(&miniatura(), true, t("09:40:00")).unwrap();
+    assert_eq!(sr.zadania(), ZADANIA.replace("[czas:: 45]", "[czas:: 75]"), "30 min montażu w pliku, bez ptaszka");
+    assert_eq!(r.stan(), Stan::Praca);
+    assert_eq!(r.migawka().sesja.unwrap().zadanie, "Miniatura");
+    assert!(sr.dziennik("2026-10-30").contains("- [ ] 09:10–09:40 · Montaż: plansze 1–5 · 30 min · w toku"));
+    assert_eq!(dymki(&mut r).last().map(String::as_str), Some("start"));
+}
+
+#[test]
+fn start_z_hubu_tego_samego_zadania_wznawia_pauze_a_trwajacej_sesji_nie_rusza() {
+    let sr = Srodowisko::nowe();
+    let mut r = lista_o_dziewiatej(&sr);
+    r.rozpocznij(&montaz(), t("09:10:00")).unwrap();
+    r.pauza(t("09:20:00"));
+    r.rozpocznij_z_hubu(&montaz(), false, t("09:30:00")).unwrap();
+    assert_eq!((r.stan(), r.sesja_pauza()), (Stan::Praca, Some(false)));
+    let start = r.dz.sesja.as_ref().unwrap().start;
+    r.wez_zdarzenia();
+    r.rozpocznij_z_hubu(&montaz(), true, t("09:35:00")).unwrap();
+    assert_eq!(r.dz.sesja.as_ref().unwrap().start, start, "ta sama sesja, bez przerwania");
+    assert!(dymki(&mut r).is_empty());
+    assert_eq!(sr.zadania(), ZADANIA);
+}
+
+#[test]
+fn start_z_hubu_odmawia_bez_przerywania_sesji_przy_nieznanym_zrobionym_zadaniu_i_zamknietym_dniu() {
+    let sr = Srodowisko::nowe();
+    let mut r = lista_o_dziewiatej(&sr);
+    r.rozpocznij(&montaz(), t("09:10:00")).unwrap();
+    assert!(r.rozpocznij_z_hubu(&k("Film #1 · FIFA", "Nie ma takiego"), true, t("09:20:00")).is_err());
+    assert!(r.rozpocznij_z_hubu(&k("Film #1 · FIFA", "Scenariusz: intro"), true, t("09:20:00")).is_err());
+    assert!(r.sesja_trwa(), "nieudany start nie przerywa trwającej sesji");
+    assert_eq!(r.migawka().sesja.unwrap().zadanie, "Montaż: plansze 1–5");
+    r.koniec_pracy(t("10:00:00"));
+    let blad = r.rozpocznij_z_hubu(&mail(), true, t("10:05:00")).unwrap_err();
+    assert!(blad.contains("zamknięty"), "{blad}");
+    assert!(r.dz.sesja.is_none());
+}
+
+#[test]
+fn start_z_hubu_widzi_zadanie_dopisane_do_pliku_po_odswiezeniu() {
+    let sr = Srodowisko::nowe();
+    let mut r = lista_o_dziewiatej(&sr);
+    fs::write(sr.plik(), format!("{ZADANIA}- [ ] Nowe z Hubu [termin:: 2026-10-30]\n")).unwrap();
+    assert!(
+        r.rozpocznij_z_hubu(&k("Inbox", "Nowe z Hubu"), false, t("09:10:00")).is_err(),
+        "bez odświeżenia go nie zna"
+    );
+    r.odswiez_zadania();
+    r.rozpocznij_z_hubu(&k("Inbox", "Nowe z Hubu"), false, t("09:10:00")).unwrap();
+    assert_eq!(r.migawka().sesja.unwrap().zadanie, "Nowe z Hubu");
+}

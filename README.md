@@ -42,6 +42,7 @@ Obsidiana. SPEC 2.1 tej części jeszcze nie opisuje; szczegóły są w „Decyz
 | Krok | Zakres | Stan |
 | :-- | :-- | :-- |
 | 1 | Okno Hubu: Hub z vaulta, zapisy przez Rust, odświeżanie przy zmianach w vaulcie, położenie i monitor okna, skrót „Hub” na pulpicie, `--hub`, pozycja „Otwórz Hub” w menu | gotowe w kodzie, testy na atrapach; okno do sprawdzenia na Windows |
+| 2 | ▶ przy zadaniu w Hubie włącza licznik (`window.hqSaichan.rozpocznij`, komenda `hub_rozpocznij`); przełączenie z innego zadania za zgodą, jak po Przerwij | gotowe w kodzie, testy rdzenia; przycisk w `view.js` w vaulcie |
 
 Dwa błędy z wersji 2 miały przyczyny, które poprawka usuwa:
 
@@ -248,6 +249,10 @@ w okienku Ustawienia (działa od razu).
    zabierania fokusu. Okno zamknięte krzyżykiem po restarcie się nie otwiera.
 7. **Odłączony monitor i 150%:** po odłączeniu drugiego monitora okno otwiera się na
    środku głównego; na monitorze 150% Hub ma ten sam układ co w Obsidianie.
+8. **▶ przy zadaniu:** bez sesji licznik w widgecie rusza od razu na tym zadaniu, a zadanie
+   trafia do planu dnia. Przy innym zadaniu na liczniku Hub pyta o przełączenie; po
+   zgodzie bieżące zadanie dostaje swój czas w pliku jak po Przerwij. Przy zapauzowanym
+   tym samym zadaniu ▶ wznawia licznik. Po końcu dnia ▶ odmawia z komunikatem.
 
 Log z przebiegu, także z błędami frontendu, jest w
 `%LOCALAPPDATA%\pl.bozontko.asystentka\logs\asystentka.log`. Wrzuć go do czatu,
@@ -379,6 +384,13 @@ asystentka/
   przeglądarka (tylko http, https i mailto); aplikacja sama niczego z sieci nie pobiera.
   Zmiany w vaulcie zgłasza obserwator `notify` na folderze vaulta, gdy okno jest
   otwarte, a w zapasie okno przegląda vault co minutę.
+- **Licznik z Hubu.** Okno Hubu daje `view.js` obiekt `window.hqSaichan` z metodą
+  `rozpocznij(projekt, zadanie, { przelacz })`; w Obsidianie go nie ma, więc tam przycisku
+  nie widać. Start czyta plik zadań od nowa (zadanie dodane przed chwilą w Hubie jest
+  znane od razu) i sprawdza dzień i zadanie, zanim cokolwiek przerwie. Inne zadanie na
+  liczniku kończy się tylko za zgodą (`przelacz`), tak jak po Przerwij; to samo zadanie
+  w pauzie wznawia się. Widget się przy tym nie pokazuje, gdy był ukryty: licznik widać
+  w Hubie.
 - **Błędy frontendu:** oba okna (widget i ustawienia) wysyłają nieobsłużone błędy do
   pliku logu, a żadna obietnica z mostu nie jest porzucona bez `.catch` (test w źródłach).
 - **Dodatkowe oficjalne wtyczki:** dialog (wybór pliku i folderu), opener, log.

@@ -126,6 +126,7 @@ pub fn run() {
             komendy::hub_otworz,
             komendy::hub_otworz_adres,
             komendy::hub_dzien,
+            komendy::hub_rozpocznij,
         ])
         // Zdarzenia menu są globalne: menu pod prawym przyciskiem rozpoznajemy po prefiksie.
         .on_menu_event(|app, zdarzenie| {

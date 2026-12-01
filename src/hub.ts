@@ -37,9 +37,20 @@ interface Skan {
   foldery: string[];
 }
 
+/**
+ * Licznik Saichan dla Hubu (`window.hqSaichan`): ▶ przy zadaniu. `projekt` to nagłówek sekcji
+ * w `Zadania.md`, `zadanie` tekst bez pól, jak klucz zadania w Saichan. Z `przelacz` trwająca
+ * sesja innego zadania kończy się jak po Przerwij; bez niego start się nie udaje. Obietnica
+ * odrzucona niesie komunikat dla użytkownika. W Obsidianie tego obiektu nie ma.
+ */
+export interface SaichanHubu {
+  rozpocznij(projekt: string, zadanie: string, opcje?: { przelacz?: boolean }): Promise<void>;
+}
+
 declare global {
   interface Window {
     __hubWidok?: (dv: unknown, input: unknown) => Promise<unknown>;
+    hqSaichan?: SaichanHubu;
   }
 }
 
@@ -130,6 +141,14 @@ const app = utworzApp(
   },
   zasoby,
 );
+
+const saichan: SaichanHubu = {
+  async rozpocznij(projekt, zadanie, opcje = {}) {
+    await invoke("hub_rozpocznij", { projekt, zadanie, przelacz: Boolean(opcje.przelacz) });
+    // Nowa sesja jest już w dzien.json: Hub rysuje się od nowa z licznikiem na tym zadaniu.
+    zaplanuj(0, true);
+  },
+};
 
 // ---- dane z dysku ----------------------------------------------------------------------
 
@@ -363,6 +382,7 @@ async function uruchom(): Promise<void> {
   // To, co Hub w Obsidianie ma jako zmienne globalne.
   Object.assign(window, {
     app,
+    hqSaichan: saichan,
     Notice: Powiadomienie,
     require: utworzRequire(() => dzien),
     process: { env: { APPDATA: "%APPDATA%" }, platform: "win32" },

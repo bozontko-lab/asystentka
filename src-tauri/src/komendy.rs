@@ -383,6 +383,17 @@ pub async fn hub_otworz_adres(app: AppHandle, adres: String) -> Result<(), Strin
     app.opener().open_url(adres, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// ▶ przy zadaniu w Hubie: licznik na tym zadaniu. `przelacz`: inne trwające zadanie
+/// najpierw się kończy, jak po Przerwij (Hub pyta o to wcześniej).
+#[tauri::command]
+pub async fn hub_rozpocznij(apl: Apl<'_>, projekt: String, zadanie: String, przelacz: bool) -> Result<(), String> {
+    apl.inner().wykonaj(|r, t| {
+        // Zadanie dopisane chwilę temu w Hubie: plik czytany od razu, bez czekania na obserwatora.
+        r.odswiez_zadania();
+        r.rozpocznij_z_hubu(&Klucz { projekt, zadanie }, przelacz, t)
+    })
+}
+
 /// `dzien.json` Saichan dla Hubu (tylko odczyt).
 #[tauri::command]
 pub async fn hub_dzien(apl: Apl<'_>) -> Result<Option<String>, String> {
