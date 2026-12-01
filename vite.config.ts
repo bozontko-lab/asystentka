@@ -20,10 +20,11 @@ export default defineConfig({
     // WebView2 na Windows to Chromium, więc nie potrzeba transpilacji dla starych przeglądarek.
     sourcemap: false,
     rollupOptions: {
-      // Widget i okno ustawień to dwie strony tej samej aplikacji.
+      // Widget, okno ustawień i okno Hubu to trzy strony tej samej aplikacji.
       input: {
         main: fileURLToPath(new URL("index.html", import.meta.url)),
         ustawienia: fileURLToPath(new URL("ustawienia.html", import.meta.url)),
+        hub: fileURLToPath(new URL("hub.html", import.meta.url)),
       },
     },
   },

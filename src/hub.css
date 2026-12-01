@@ -1,0 +1,82 @@
+/* Okno Hubu (etap 3): rama dla Hubu z vaulta. Wygląd samego Hubu jest w view.css w vaulcie
+   (wczytywany przy starcie okna); tutaj tylko przewijanie, komunikaty aplikacji i dymki
+   z `Notice`. Kolory ze zmiennych w kolory.css. Tło okna dopasowuje się do tła Hubu w hub.ts. */
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body.strona-hubu {
+  overflow: hidden;
+  background: var(--tlo);
+  color: var(--tekst);
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+
+.strona-hubu .markdown-preview-view {
+  box-sizing: border-box;
+  height: 100vh;
+  overflow: auto;
+  padding: 12px 16px;
+}
+
+.hub-komunikat {
+  max-width: 640px;
+  margin: 15vh auto 0;
+  padding: 20px 24px;
+  border: 1px solid var(--ramka);
+  border-radius: 8px;
+  background: var(--tlo-2);
+  color: var(--tekst);
+  line-height: 1.5;
+}
+
+.hub-komunikat.hub-blad {
+  max-width: none;
+  margin: 0 0 12px;
+  border-color: var(--koral);
+}
+
+.hub-komunikat h1 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.hub-komunikat p {
+  margin: 0;
+  color: var(--tekst-2);
+}
+
+.hub-komunikat pre {
+  margin: 12px 0 0;
+  overflow: auto;
+  max-height: 40vh;
+  color: var(--koral);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.hub-powiadomienia {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.hub-powiadomienie {
+  max-width: 420px;
+  padding: 10px 14px;
+  border: 1px solid var(--ramka);
+  border-radius: 6px;
+  background: var(--tlo-2);
+  color: var(--tekst);
+  line-height: 1.4;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--tlo) 70%, transparent);
+  pointer-events: auto;
+}

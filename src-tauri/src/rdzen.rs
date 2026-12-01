@@ -1186,6 +1186,33 @@ impl Rdzen {
         Ok(())
     }
 
+    /// ▶ przy zadaniu w Hubie (etap 3). Bez sesji to zwykły start. Gdy licznik mierzy to samo
+    /// zadanie, zapauzowana sesja się wznawia, a trwająca zostaje bez zmian. Gdy mierzy inne
+    /// zadanie, start wymaga zgody (`przelacz`): bieżąca sesja kończy się jak po Przerwij.
+    /// Zadanie i dzień są sprawdzane przed przerwaniem, więc nieudany start niczego nie zmienia.
+    pub fn rozpocznij_z_hubu(&mut self, klucz: &Klucz, przelacz: bool, teraz: Chwila) -> Result<(), String> {
+        if self.dz.zamkniety {
+            return Err("dzień jest zamknięty; wróć do pracy".into());
+        }
+        let z = self.zadanie(klucz).ok_or_else(|| format!("nie znam zadania „{}”", klucz.zadanie))?;
+        if z.zrobione {
+            return Err("to zadanie jest już zrobione".into());
+        }
+        if let Some((biezace, pauza)) = self.dz.sesja.as_ref().map(|s| (s.zadanie.klucz.clone(), s.pauza.is_some())) {
+            if biezace == *klucz {
+                if pauza {
+                    self.wznow(teraz);
+                }
+                return Ok(());
+            }
+            if !przelacz {
+                return Err(format!("licznik mierzy teraz „{}”", biezace.zadanie));
+            }
+            self.przerwij(teraz);
+        }
+        self.rozpocznij(klucz, teraz)
+    }
+
     /// Plan albo sesja po godzinie zamknięcia to Twój wybór: dzień nie zamyka się już sam.
     fn pozna_praca(&mut self, teraz: Chwila) {
         if teraz.time() >= self.ust.koniec_dnia() {
