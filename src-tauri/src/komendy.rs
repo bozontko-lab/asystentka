@@ -3,10 +3,13 @@
 
 use std::sync::Arc;
 
+use serde::Serialize;
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 
 use crate::aplikacja::Aplikacja;
+use crate::hub;
 use crate::plik_zadan::Klucz;
 use crate::rdzen::Migawka;
 use crate::ustawienia::{PodpowiedzKreatora, Ustawienia};
@@ -275,6 +278,115 @@ pub async fn dzwiek_odsluch(apl: Apl<'_>, poziom: u8) -> Result<(), String> {
 pub async fn menu_kontekstowe(apl: Apl<'_>) -> Result<(), String> {
     apl.inner().menu_kontekstowe();
     Ok(())
+}
+
+// ---- okno Hubu (etap 3) ----------------------------------------------------------
+// Pliki vaulta dla Hubu: ścieżki względne z ukośnikami, zawsze wewnątrz vaulta z pliku zadań.
+
+/// Start okna Hubu: folder Hubu w vaulcie, imię do `input` (jak w notatce HQ) albo powód,
+/// dla którego Hub nie może ruszyć.
+#[derive(Serialize)]
+pub struct StartHubu {
+    folder: &'static str,
+    imie: String,
+    blad: Option<String>,
+}
+
+#[tauri::command]
+pub async fn hub_start(apl: Apl<'_>) -> Result<StartHubu, String> {
+    let imie = apl.ustawienia_biezace().imie;
+    let blad = match apl.vault() {
+        Ok(korzen) if !korzen.join(hub::FOLDER_HUBU).join("view.js").is_file() => Some(format!(
+            "W vaulcie {} nie ma pliku {}/view.js. Okno Hubu wczytuje ten sam plik, co notatka HQ w Obsidianie.",
+            korzen.display(),
+            hub::FOLDER_HUBU
+        )),
+        Ok(_) => None,
+        Err(e) => Some(e),
+    };
+    Ok(StartHubu { folder: hub::FOLDER_HUBU, imie, blad })
+}
+
+#[tauri::command]
+pub async fn hub_skan(apl: Apl<'_>) -> Result<hub::Skan, String> {
+    let korzen = apl.vault()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        hub::skanuj(&korzen).map_err(|e| format!("nie mogę przejrzeć vaulta: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Treści plików w kolejności ścieżek; `null` dla pliku, którego nie ma albo nie da się przeczytać.
+#[tauri::command]
+pub async fn hub_czytaj(apl: Apl<'_>, sciezki: Vec<String>) -> Result<Vec<Option<String>>, String> {
+    let korzen = apl.vault()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        sciezki
+            .iter()
+            .map(|s| {
+                hub::czytaj(&korzen, s).unwrap_or_else(|e| {
+                    log::warn!("Hub nie przeczytał pliku: {e}");
+                    None
+                })
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Zapis notatki tylko wtedy, gdy ma wciąż treść `oczekiwany`: „zapisano”, „bez_zmian” albo „konflikt”.
+#[tauri::command]
+pub async fn hub_zapisz(apl: Apl<'_>, sciezka: String, oczekiwany: String, nowy: String) -> Result<hub::Zapis, String> {
+    apl.inner().zapisz_w_hubie(&sciezka, &oczekiwany, &nowy)
+}
+
+#[tauri::command]
+pub async fn hub_utworz(apl: Apl<'_>, sciezka: String, tresc: String) -> Result<(), String> {
+    hub::utworz(&apl.vault()?, &sciezka, &tresc)
+}
+
+#[tauri::command]
+pub async fn hub_utworz_folder(apl: Apl<'_>, sciezka: String) -> Result<(), String> {
+    hub::utworz_folder(&apl.vault()?, &sciezka)
+}
+
+#[tauri::command]
+pub async fn hub_przenies(apl: Apl<'_>, z: String, cel: String) -> Result<(), String> {
+    hub::przenies(&apl.vault()?, &z, &cel)
+}
+
+/// Obrazek z vaulta jako bajty (w oknie: `ArrayBuffer`).
+#[tauri::command]
+pub async fn hub_zasob(apl: Apl<'_>, sciezka: String) -> Result<tauri::ipc::Response, String> {
+    hub::obrazek(&apl.vault()?, &sciezka).map(tauri::ipc::Response::new)
+}
+
+/// Link z Hubu: notatkę otwiera Obsidian.
+#[tauri::command]
+pub async fn hub_otworz(apl: Apl<'_>, sciezka: String) -> Result<(), String> {
+    let plik = hub::w_vaulcie(&apl.vault()?, &sciezka)?;
+    if !plik.is_file() {
+        return Err(format!("nie ma notatki {sciezka}"));
+    }
+    apl.otworz_plik(&plik);
+    Ok(())
+}
+
+/// Adres z Hubu (np. arkusz CRM) otwiera przeglądarka; aplikacja sama niczego nie pobiera.
+#[tauri::command]
+pub async fn hub_otworz_adres(app: AppHandle, adres: String) -> Result<(), String> {
+    if !hub::adres_zewnetrzny(&adres) {
+        return Err(format!("Hub otwiera tylko adresy http(s) i mailto, a nie {adres}"));
+    }
+    app.opener().open_url(adres, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// `dzien.json` Saichan dla Hubu (tylko odczyt).
+#[tauri::command]
+pub async fn hub_dzien(apl: Apl<'_>) -> Result<Option<String>, String> {
+    Ok(apl.dzien_json())
 }
 
 #[cfg(test)]

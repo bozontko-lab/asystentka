@@ -1,5 +1,6 @@
 //! Spina rdzeń z Tauri: zdarzenia dla frontendu, okno w rogu ekranu,
-//! zasobnik, skrót globalny, zdarzenia Windows i wątek pilnujący terminów.
+//! zasobnik, skrót globalny, zdarzenia Windows, wątek pilnujący terminów
+//! i okno Hubu (etap 3).
 //!
 //! Zasada: nie wołamy API okna ani menu, trzymając blokadę rdzenia, bo te
 //! wywołania mogą czekać na wątek główny, który czeka na tę blokadę.
@@ -14,16 +15,18 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use tauri::menu::MenuEvent;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize};
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 use tauri_plugin_opener::OpenerExt;
 
 use crate::czas::{self, Chwila};
 use crate::dzwiek::Silnik;
+use crate::hub::{self, Polozenie, StanOkna as StanOknaHubu};
 use crate::kolejnosc::{self, Najnowsze, ZmianaPliku};
 use crate::magazyn::Magazyn;
 use crate::obsidian;
 use crate::okno::{self, Ekran, Obszar, Prostokat};
+use crate::pliki;
 use crate::rdzen::{Migawka, Rdzen, Stan};
 use crate::sesja::PowodPauzy;
 use crate::skrot;
@@ -33,6 +36,7 @@ use crate::zasobnik::{self, StanMenu, Zasobnik};
 
 pub const OKNO: &str = "main";
 pub const OKNO_USTAWIEN: &str = "ustawienia";
+pub const OKNO_HUBU: &str = "hub";
 
 const CO_ILE_CYKL: Duration = Duration::from_secs(30);
 const CO_ILE_PELNY_EKRAN: Duration = Duration::from_secs(2);
@@ -104,6 +108,14 @@ pub struct Aplikacja {
     dzwiek: OnceLock<Silnik>,
     /// Czy przy ostatnim sprawdzeniu działał OBS.
     obs: AtomicBool,
+    /// Pliki aplikacji, które czyta i zapisuje okno Hubu: `dzien.json`, `okno_hubu.json`, `kopie\`.
+    pliki_aplikacji: Magazyn,
+    okno_hubu: Mutex<StanOknaHubu>,
+    okno_hubu_zmienione: AtomicBool,
+    /// Obserwator vaulta, gdy okno Hubu jest otwarte.
+    obserwator_hubu: Mutex<Option<notify::RecommendedWatcher>>,
+    /// Aplikacja się zamyka: zamykane przy tym okno Hubu otworzy się przy następnym starcie.
+    konczy: AtomicBool,
 }
 
 fn zablokuj<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -142,6 +154,8 @@ pub fn uruchom(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
     let ust = wynik.ustawienia().clone();
 
     let katalog_dzwieku = magazyn.katalog.clone();
+    let pliki_aplikacji = Magazyn::new(magazyn.katalog.clone());
+    let okno_hubu = pliki_aplikacji.wczytaj_okno_hubu();
     let teraz = czas::teraz();
     let mut rdzen = Rdzen::nowy(magazyn, ust.clone(), teraz);
     if kreator {
@@ -177,6 +191,11 @@ pub fn uruchom(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
         plik_zmieniony: Mutex::new(None),
         dzwiek: OnceLock::new(),
         obs: AtomicBool::new(false),
+        pliki_aplikacji,
+        okno_hubu: Mutex::new(okno_hubu),
+        okno_hubu_zmienione: AtomicBool::new(false),
+        obserwator_hubu: Mutex::new(None),
+        konczy: AtomicBool::new(false),
     });
     app.manage(Arc::clone(&apl));
 
@@ -228,6 +247,14 @@ pub fn uruchom(app: &mut tauri::App) -> Result<(), Box<dyn Error>> {
 
     let dla_monitora = Arc::clone(&apl);
     thread::Builder::new().name("monitor".into()).spawn(move || dla_monitora.petla(sygnaly))?;
+
+    // Skrót „Hub” na pulpicie uruchamia aplikację z `--hub`; okno otwarte przy zamknięciu wraca
+    // samo, ale przy autostarcie nie zabiera fokusu.
+    let ze_skrotu = std::env::args_os().any(|a| a == "--hub");
+    let otworz_hub = ze_skrotu || zablokuj(&apl.okno_hubu).otwarte;
+    if otworz_hub {
+        apl.otworz_hub(ze_skrotu);
+    }
     Ok(())
 }
 
@@ -791,6 +818,7 @@ impl Aplikacja {
             zasobnik::PRZYWROC => self.przywroc_pozycje(),
             zasobnik::NAGRYWANIE => self.przelacz_ukrycie_przed_nagrywaniem(),
             zasobnik::DZWIEK => self.przelacz_dzwiek(),
+            zasobnik::HUB => self.otworz_hub(true),
             zasobnik::USTAWIENIA => self.otworz_okno_ustawien(),
             zasobnik::ZAMKNIJ => self.zakoncz(),
             _ => {}
@@ -837,6 +865,7 @@ impl Aplikacja {
             zasobnik::CTX_UKRYJ => self.wykonaj(|r, _| r.przelacz_widocznosc()),
             zasobnik::CTX_PRZYWROC => self.przywroc_pozycje(),
             zasobnik::CTX_DZWIEK => self.przelacz_dzwiek(),
+            zasobnik::CTX_HUB => self.otworz_hub(true),
             zasobnik::CTX_USTAWIENIA => self.otworz_okno_ustawien(),
             zasobnik::CTX_ZAMKNIJ => self.zakoncz(),
             _ => {}
@@ -1071,6 +1100,8 @@ impl Aplikacja {
     /// dnia trafia na dysk i proces się kończy. Dzień zostaje otwarty.
     pub fn zakoncz(self: &Arc<Self>) {
         log::info!("zamykanie");
+        self.konczy.store(true, Ordering::SeqCst);
+        self.zapisz_okno_hubu();
         self.wykonaj(|r, t| r.zamknij_asystentke(t));
         self.zatrzymaj_dzwiek();
         self.app.exit(0);
@@ -1078,6 +1109,8 @@ impl Aplikacja {
 
     /// Ostatni zapis przy wyjściu, bez rozsyłania czegokolwiek.
     pub fn zapisz_przy_wyjsciu(&self) {
+        self.konczy.store(true, Ordering::SeqCst);
+        self.zapisz_okno_hubu_jesli_zmienione();
         let teraz = czas::teraz();
         zablokuj(&self.rdzen).pauza_automatyczna(PowodPauzy::Zamkniecie, teraz);
         // Bez blokady rdzenia: wątek dźwięku może w tej chwili czekać na nią ze swoim zgłoszeniem.
@@ -1094,10 +1127,185 @@ impl Aplikacja {
         }
     }
 
+    // ---- okno Hubu (etap 3) ------------------------------------------------------
+
+    /// Folder vaulta, w którym leży plik zadań z ustawień.
+    pub fn vault(&self) -> Result<PathBuf, String> {
+        let plik = zablokuj(&self.rdzen)
+            .ust
+            .plik_zadan()
+            .ok_or_else(|| "Najpierw wskaż plik zadań w ustawieniach.".to_string())?;
+        hub::korzen_vaulta(&plik).ok_or_else(|| {
+            format!("Plik zadań {} nie leży w vaulcie Obsidiana (nad nim nie ma folderu .obsidian).", plik.display())
+        })
+    }
+
+    /// Treść `dzien.json` dla Hubu; `None`, gdy pliku jeszcze nie ma.
+    pub fn dzien_json(&self) -> Option<String> {
+        pliki::czytaj_tekst(&self.pliki_aplikacji.dzien_json()).ok()
+    }
+
+    /// Zapis notatki z okna Hubu. Przed zapisem pliku zadań dotychczasowa treść trafia do
+    /// `kopie\`, tak jak przy zapisach widgetu.
+    pub fn zapisz_w_hubie(&self, sciezka: &str, oczekiwany: &str, nowy: &str) -> Result<hub::Zapis, String> {
+        let korzen = self.vault()?;
+        let plik = hub::w_vaulcie(&korzen, sciezka)?;
+        let zadania = zablokuj(&self.rdzen).ust.plik_zadan();
+        let to_plik_zadan = zadania.is_some_and(|z| ta_sama_sciezka(&z, &plik));
+        let kopie = self.pliki_aplikacji.kopie();
+        let znacznik = czas::teraz().format("%Y%m%d-%H%M%S").to_string();
+        let wynik = hub::zapisz_jesli(
+            &korzen,
+            sciezka,
+            oczekiwany,
+            nowy,
+            to_plik_zadan.then_some((kopie.as_path(), znacznik.as_str())),
+        )?;
+        if wynik == hub::Zapis::Zapisano {
+            log::info!("Hub zapisał {sciezka}");
+        }
+        Ok(wynik)
+    }
+
+    /// Okno Hubu: pokazuje istniejące albo otwiera nowe na zapamiętanym miejscu. `fokus`:
+    /// okno staje się aktywne (otwarte przez Ciebie, a nie samo przy starcie).
+    pub fn otworz_hub(self: &Arc<Self>, fokus: bool) {
+        let app = self.app.clone();
+        let stan = zablokuj(&self.okno_hubu).clone();
+        let apl = Arc::clone(self);
+        // Budowanie okna z wątku zdarzeń blokuje się na Windows, więc osobny wątek.
+        thread::spawn(move || {
+            if let Some(okno) = app.get_webview_window(OKNO_HUBU) {
+                let _ = okno.show();
+                let _ = okno.unminimize();
+                let _ = okno.set_focus();
+                return;
+            }
+            let wynik = tauri::WebviewWindowBuilder::new(&app, OKNO_HUBU, tauri::WebviewUrl::App("hub.html".into()))
+                .title("Hub")
+                .inner_size(1440.0, 900.0)
+                .min_inner_size(800.0, 560.0)
+                .center()
+                .visible(false)
+                .focused(fokus)
+                .build();
+            let okno = match wynik {
+                Ok(okno) => okno,
+                Err(e) => {
+                    log::error!("nie mogę otworzyć okna Hubu: {e}");
+                    return;
+                }
+            };
+            let monitory: Vec<Polozenie> = okno
+                .available_monitors()
+                .unwrap_or_default()
+                .iter()
+                .map(|m| Polozenie { x: m.position().x, y: m.position().y, szer: m.size().width, wys: m.size().height })
+                .collect();
+            if let Some(p) = stan.polozenie.filter(|p| hub::na_ekranie(p, &monitory)) {
+                let _ = okno.set_size(PhysicalSize::new(p.szer, p.wys));
+                let _ = okno.set_position(PhysicalPosition::new(p.x, p.y));
+            }
+            if stan.zmaksymalizowane {
+                let _ = okno.maximize();
+            }
+            let _ = okno.show();
+            if fokus {
+                let _ = okno.set_focus();
+            }
+            apl.hub_otwarty();
+        });
+    }
+
+    fn hub_otwarty(&self) {
+        zablokuj(&self.okno_hubu).otwarte = true;
+        self.zapisz_okno_hubu();
+        self.obserwuj_vault();
+    }
+
+    /// Okno Hubu zamknięte. Zamknięte ręcznie nie otworzy się przy starcie; zamykane razem
+    /// z aplikacją wróci.
+    pub fn hub_zamkniety(&self) {
+        *zablokuj(&self.obserwator_hubu) = None;
+        if !self.konczy.load(Ordering::SeqCst) {
+            zablokuj(&self.okno_hubu).otwarte = false;
+            self.zapisz_okno_hubu();
+        }
+    }
+
+    /// Okno Hubu przesunięte albo zmieniło rozmiar: zapis przy najbliższym cyklu.
+    pub fn hub_ruch(&self, okno: &tauri::Window) {
+        if okno.is_minimized().unwrap_or(false) {
+            return;
+        }
+        let zmaksymalizowane = okno.is_maximized().unwrap_or(false);
+        let polozenie = match (zmaksymalizowane, okno.outer_position(), okno.inner_size()) {
+            (false, Ok(poz), Ok(rozm)) => Some(Polozenie { x: poz.x, y: poz.y, szer: rozm.width, wys: rozm.height }),
+            _ => None,
+        };
+        let mut stan = zablokuj(&self.okno_hubu);
+        stan.zmaksymalizowane = zmaksymalizowane;
+        if polozenie.is_some() {
+            stan.polozenie = polozenie;
+        }
+        self.okno_hubu_zmienione.store(true, Ordering::SeqCst);
+    }
+
+    fn zapisz_okno_hubu(&self) {
+        self.okno_hubu_zmienione.store(false, Ordering::SeqCst);
+        let stan = zablokuj(&self.okno_hubu).clone();
+        if let Err(e) = self.pliki_aplikacji.zapisz_okno_hubu(&stan) {
+            log::warn!("nie mogę zapisać okna Hubu: {e}");
+        }
+    }
+
+    fn zapisz_okno_hubu_jesli_zmienione(&self) {
+        if self.okno_hubu_zmienione.load(Ordering::SeqCst) {
+            self.zapisz_okno_hubu();
+        }
+    }
+
+    /// Zmiany w vaulcie (zapis z Obsidiana, synchronizacja, widget) odświeżają okno Hubu.
+    /// Ukryte foldery (`.obsidian`, kosz, pliki tymczasowe) pomija.
+    fn obserwuj_vault(&self) {
+        use notify::{EventKind, RecursiveMode, Watcher};
+        let korzen = match self.vault() {
+            Ok(k) => k,
+            Err(e) => {
+                log::info!("Hub nie obserwuje vaulta: {e}");
+                return;
+            }
+        };
+        let app = self.app.clone();
+        let dla_obserwatora = korzen.clone();
+        let utworzony = notify::recommended_watcher(move |wynik: notify::Result<notify::Event>| {
+            let Ok(zdarzenie) = wynik else { return };
+            if matches!(zdarzenie.kind, EventKind::Access(_)) {
+                return;
+            }
+            if zdarzenie.paths.iter().all(|p| hub::poza_hubem(p, &dla_obserwatora)) {
+                return;
+            }
+            let _ = app.emit_to(OKNO_HUBU, "hub-zmiana", ());
+        })
+        .and_then(|mut w| {
+            w.watch(&korzen, RecursiveMode::Recursive)?;
+            Ok(w)
+        });
+        match utworzony {
+            Ok(w) => {
+                log::info!("Hub obserwuje vault: {}", korzen.display());
+                *zablokuj(&self.obserwator_hubu) = Some(w);
+            }
+            Err(e) => log::warn!("nie mogę obserwować vaulta {}: {e}; Hub odświeża się co minutę", korzen.display()),
+        }
+    }
+
     // ---- wątek pilnujący terminów ---------------------------------------------
 
     fn cykl(self: &Arc<Self>) {
         self.sprawdz_ustawienia();
+        self.zapisz_okno_hubu_jesli_zmienione();
         let bezczynnosc = system::sekundy_bezczynnosci();
         self.wykonaj(|r, t| {
             if let Some(sekundy) = bezczynnosc {
@@ -1189,5 +1397,13 @@ impl Aplikacja {
                 Err(RecvTimeoutError::Disconnected) => break,
             }
         }
+    }
+}
+
+/// Te same pliki, także gdy ścieżki różnią się zapisem (ukośniki, wielkość liter na Windows).
+fn ta_sama_sciezka(a: &Path, b: &Path) -> bool {
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
     }
 }

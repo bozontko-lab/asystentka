@@ -21,6 +21,7 @@ pub const KONIEC: &str = "koniec";
 pub const PRZYWROC: &str = "przywroc";
 pub const NAGRYWANIE: &str = "nagrywanie";
 pub const DZWIEK: &str = "dzwiek";
+pub const HUB: &str = "hub";
 pub const USTAWIENIA: &str = "ustawienia";
 pub const ZAMKNIJ: &str = "zamknij";
 
@@ -34,6 +35,7 @@ pub const CTX_PAUZA: &str = "ctx_pauza";
 pub const CTX_UKRYJ: &str = "ctx_ukryj";
 pub const CTX_PRZYWROC: &str = "ctx_przywroc";
 pub const CTX_DZWIEK: &str = "ctx_dzwiek";
+pub const CTX_HUB: &str = "ctx_hub";
 pub const CTX_USTAWIENIA: &str = "ctx_ustawienia";
 pub const CTX_ZAMKNIJ: &str = "ctx_zamknij";
 
@@ -77,6 +79,9 @@ pub fn tytul_ustawien(postac: &str) -> String {
 /// Pozycja przełączająca dźwięk skupienia w obu menu.
 pub const ETYKIETA_DZWIEKU: &str = "Dźwięk 40 Hz";
 
+/// Pozycja menu otwierająca okno Hubu.
+pub const ETYKIETA_HUBU: &str = "Otwórz Hub";
+
 pub struct Zasobnik {
     pokaz: MenuItem<Wry>,
     pauza: MenuItem<Wry>,
@@ -108,6 +113,8 @@ impl Zasobnik {
             None::<&str>,
         )?;
         let dzwiek = CheckMenuItem::with_id(app, DZWIEK, ETYKIETA_DZWIEKU, true, stan.dzwiek, None::<&str>)?;
+        // Okno Hubu (etap 3): ten sam Hub, co w Obsidianie, bez otwierania Obsidiana.
+        let hub = MenuItem::with_id(app, HUB, ETYKIETA_HUBU, true, None::<&str>)?;
         let ustawienia = MenuItem::with_id(app, USTAWIENIA, "Ustawienia", true, None::<&str>)?;
         let zamknij = MenuItem::with_id(app, ZAMKNIJ, etykieta_zamkniecia(&stan.postac), true, None::<&str>)?;
         let menu = Menu::with_items(
@@ -118,6 +125,7 @@ impl Zasobnik {
                 &koniec,
                 &przywroc,
                 &PredefinedMenuItem::separator(app)?,
+                &hub,
                 &nagrywanie,
                 &dzwiek,
                 &ustawienia,
@@ -207,6 +215,7 @@ pub fn menu_kontekstowe(app: &AppHandle, m: &Mozliwosci, postac: &str, dzwiek: b
     let ukryj = MenuItem::with_id(app, CTX_UKRYJ, "Ukryj", true, None::<&str>)?;
     let przywroc = MenuItem::with_id(app, CTX_PRZYWROC, "Przywróć pozycję", true, None::<&str>)?;
     let dzwiek = CheckMenuItem::with_id(app, CTX_DZWIEK, ETYKIETA_DZWIEKU, true, dzwiek, None::<&str>)?;
+    let hub = MenuItem::with_id(app, CTX_HUB, ETYKIETA_HUBU, true, None::<&str>)?;
     let ustawienia = MenuItem::with_id(app, CTX_USTAWIENIA, "Ustawienia", true, None::<&str>)?;
     let zamknij = MenuItem::with_id(app, CTX_ZAMKNIJ, etykieta_zamkniecia(postac), true, None::<&str>)?;
     Menu::with_items(
@@ -220,6 +229,7 @@ pub fn menu_kontekstowe(app: &AppHandle, m: &Mozliwosci, postac: &str, dzwiek: b
             &ukryj,
             &przywroc,
             &PredefinedMenuItem::separator(app)?,
+            &hub,
             &dzwiek,
             &ustawienia,
             &zamknij,

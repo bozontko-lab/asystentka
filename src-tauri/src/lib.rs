@@ -14,6 +14,7 @@ mod zasobnik;
 pub mod czas;
 pub mod dzien;
 pub mod dziennik;
+pub mod hub;
 pub mod magazyn;
 pub mod plik_zadan;
 pub mod pliki;
@@ -39,9 +40,12 @@ pub fn run() {
         // Drugie uruchomienie tylko pokazuje istniejące okno (B6).
         .plugin(tauri_plugin_single_instance::init(|app, argumenty, _katalog| {
             if let Some(apl) = apl(app) {
-                // `asystentka --ustawienia` (np. ze skrótu) otwiera okno ustawień.
+                // `asystentka --ustawienia` (np. ze skrótu) otwiera okno ustawień,
+                // a `asystentka --hub` (skrót „Hub” na pulpicie) okno Hubu.
                 if argumenty.iter().any(|a| a == "--ustawienia") {
                     apl.otworz_okno_ustawien();
+                } else if argumenty.iter().any(|a| a == "--hub") {
+                    apl.otworz_hub(true);
                 } else {
                     apl.wykonaj(|r, _| r.pokaz());
                 }
@@ -111,6 +115,17 @@ pub fn run() {
             komendy::ustaw_fokus,
             komendy::wybierz_plik,
             komendy::wybierz_folder,
+            komendy::hub_start,
+            komendy::hub_skan,
+            komendy::hub_czytaj,
+            komendy::hub_zapisz,
+            komendy::hub_utworz,
+            komendy::hub_utworz_folder,
+            komendy::hub_przenies,
+            komendy::hub_zasob,
+            komendy::hub_otworz,
+            komendy::hub_otworz_adres,
+            komendy::hub_dzien,
         ])
         // Zdarzenia menu są globalne: menu pod prawym przyciskiem rozpoznajemy po prefiksie.
         .on_menu_event(|app, zdarzenie| {
@@ -125,6 +140,17 @@ pub fn run() {
             WindowEvent::Moved(pozycja) if okno.label() == aplikacja::OKNO => {
                 if let Some(apl) = apl(okno.app_handle()) {
                     apl.przesunieto(*pozycja);
+                }
+            }
+            // Okno Hubu pamięta położenie i to, czy było otwarte (etap 3).
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) if okno.label() == aplikacja::OKNO_HUBU => {
+                if let Some(apl) = apl(okno.app_handle()) {
+                    apl.hub_ruch(okno);
+                }
+            }
+            WindowEvent::Destroyed if okno.label() == aplikacja::OKNO_HUBU => {
+                if let Some(apl) = apl(okno.app_handle()) {
+                    apl.hub_zamkniety();
                 }
             }
             // Widget się nie zamyka (np. Alt+F4), tylko chowa; wyjście jest w zasobniku.

@@ -429,7 +429,7 @@ pub fn wczytaj(sciezka: &Path) -> io::Result<Odczyt> {
 
 impl Odczyt {
     /// Bajty pliku dla podanej treści: z BOM-em, jeśli miał go plik przy odczycie.
-    fn bajty(&self, tekst: &str) -> Vec<u8> {
+    pub fn bajty(&self, tekst: &str) -> Vec<u8> {
         let mut bajty = Vec::with_capacity(tekst.len() + 3);
         if self.bom {
             bajty.extend_from_slice(&[0xEF, 0xBB, 0xBF]);

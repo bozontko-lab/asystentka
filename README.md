@@ -33,6 +33,16 @@ w TypeScript, HTML i CSS bez frameworka.
 | 7 | Dźwięk skupienia 40 Hz (`rodio`), przełączniki, cisza przy OBS, znacznik w dzienniku | gotowe; nagranie z wirtualnego wyjścia, słuchawki i prawdziwy OBS do sprawdzenia u Ciebie |
 | 8 | Głos (B10) | nie wdrożony: czeka na pliki w `src/assets/glos/` |
 
+## Etap 3: Hub w oknie aplikacji
+
+Hub z vaulta (`_System/Hub/view.js` i `view.css`, ten sam kod, który notatka HQ
+uruchamia w Obsidianie przez Dataview) otwiera się w osobnym oknie aplikacji, bez
+Obsidiana. SPEC 2.1 tej części jeszcze nie opisuje; szczegóły są w „Decyzjach” niżej.
+
+| Krok | Zakres | Stan |
+| :-- | :-- | :-- |
+| 1 | Okno Hubu: Hub z vaulta, zapisy przez Rust, odświeżanie przy zmianach w vaulcie, położenie i monitor okna, skrót „Hub” na pulpicie, `--hub`, pozycja „Otwórz Hub” w menu | gotowe w kodzie, testy na atrapach; okno do sprawdzenia na Windows |
+
 Dwa błędy z wersji 2 miały przyczyny, które poprawka usuwa:
 
 - **Widget wracał na monitor główny**, bo położenie okna liczono zawsze względem
@@ -218,6 +228,27 @@ w okienku Ustawienia (działa od razu).
 11. **Słuchawki wypięte w trakcie:** dźwięk otwiera się od nowa na bieżącym
     urządzeniu przy następnej okazji; log zapisuje „urządzenie audio otwarte w N ms”.
 
+### Etap 3: okno Hubu
+
+1. **Skrót na pulpicie:** instalator dodaje „Hub”. Gdy aplikacja działa, skrót otwiera
+   okno Hubu; gdy nie działa, uruchamia ją od razu z oknem. To samo robi „Otwórz Hub”
+   w menu zasobnika i pod prawym przyciskiem.
+2. **Wygląd:** wszystkie zakładki wyglądają jak w notatce HQ w Obsidianie, z obrazkiem
+   postaci; w oknie szerszym niż 1150 px Hub ma wysokość okna, a listy przewijają się
+   w kartach.
+3. **Zapisy:** termin, nowe zadanie, przeniesienie z Inboxu, status projektu i nowe
+   zlecenie zapisane w oknie widać od razu w Obsidianie, a przed każdym zapisem
+   `Zadania.md` w `kopie\` pojawia się kopia.
+4. **Odświeżanie:** zmiana notatki w Obsidianie odświeża okno w ciągu sekundy, zmiana
+   `view.js` albo `view.css` w vaulcie wczytuje Hub od nowa, a start i pauza licznika
+   w widgecie zmieniają panel „Dziś” bez przeładowania.
+5. **Linki:** nazwa notatki otwiera ją w Obsidianie, link do arkusza w przeglądarce.
+6. **Położenie:** przeciągnij okno na drugi monitor (albo zmaksymalizuj), zamknij
+   aplikację z zasobnika i uruchom ponownie: okno wraca w to samo miejsce, bez
+   zabierania fokusu. Okno zamknięte krzyżykiem po restarcie się nie otwiera.
+7. **Odłączony monitor i 150%:** po odłączeniu drugiego monitora okno otwiera się na
+   środku głównego; na monitorze 150% Hub ma ten sam układ co w Obsidianie.
+
 Log z przebiegu, także z błędami frontendu, jest w
 `%LOCALAPPDATA%\pl.bozontko.asystentka\logs\asystentka.log`. Wrzuć go do czatu,
 gdy coś działa inaczej niż powinno.
@@ -229,6 +260,7 @@ gdy coś działa inaczej niż powinno.
 | `%APPDATA%\Asystentka\ustawienia.json` | ustawienia z B7; zmieniane w okienku Ustawienia |
 | `%APPDATA%\Asystentka\dzien.json` | plan dnia, trwająca sesja, sesje dnia, kolejka zapisów |
 | `%APPDATA%\Asystentka\okno.json` | monitor, róg i odstępy okna (stare `strona` i `odstep_dol` są przejmowane) |
+| `%APPDATA%\Asystentka\okno_hubu.json` | okno Hubu: czy było otwarte, położenie, rozmiar i maksymalizacja |
 | `%APPDATA%\Asystentka\kopie\Zadania-RRRRMMDD-GGMMSS-NNNN.md` | kopie pliku zadań sprzed każdego zapisu widgetu; zostaje 200 najnowszych |
 | `%APPDATA%\Asystentka\skupienie.wav` lub `.mp3` | opcjonalnie: własny dźwięk skupienia zamiast wbudowanego |
 | `Zadania.md` | zadania; widget dopisuje `[czas:: N]`, `[x]` i `✅ data` |
@@ -261,6 +293,9 @@ asystentka/
     przerwa.ts             czasy sekwencji przerwy i konsolki
     skrot.ts               pole nagrywania skrótu w ustawieniach
     dzwiek.ts              suwak głośności i „Odsłuchaj” w ustawieniach
+    hub.ts/.html, hub.css  okno Hubu: wczytanie view.js z vaulta, odświeżanie, dymki
+    hub-dane.ts            notatki oczami Dataview: frontmatter, zadania, dv.page, dv.pages
+    hub-obsidian.ts        app.vault, app.fileManager, require("fs") dla Hubu; zapisy przez Rust
   src-tauri/               backend: Rust
     src/rdzen.rs           stany i przejścia (B4, B5), bez zależności od Tauri
     src/rdzen/testy.rs     testy rdzenia (przebieg dnia, północ, terminy wątku)
@@ -270,6 +305,8 @@ asystentka/
     src/dziennik.rs        dziennik w Obsidianie: frontmatter, blok widgetu, podsumowanie
     src/ustawienia.rs      ustawienia v2, przejście z v1, walidacja
     src/obsidian.rs        vaulty, adresy obsidian://, szablon pliku zadań
+    src/hub.rs             pliki vaulta dla okna Hubu: przegląd, odczyt, zapis warunkowy, ścieżki
+    windows/hub.nsh        instalator: skrót „Hub” na pulpicie
     src/aplikacja.rs       okna, obserwator pliku, skrót, OBS, wątek terminów
     src/okno.rs            monitory, kotwica okna, skalowanie, odbicie lustrzane
     src/skrot.rs           analiza i zapis kanoniczny skrótu, reguły (AltGr)
@@ -316,14 +353,32 @@ asystentka/
   otwiera w systemie wyłącznie takie pliki. Ścieżki w kreatorze (sprawdzenie, czy plik
   istnieje, i folder startowy okna wyboru) rozwijają `%ZMIENNE%` tak jak ustawienia.
 - **Uprawnienia okien:** widget ma tylko zdarzenia, komendy i log (przeciąganie robi
-  komenda w Rust); okienko ustawień dodatkowo może zamknąć samo siebie.
+  komenda w Rust); okienko ustawień dodatkowo może zamknąć samo siebie; okno Hubu ma
+  zdarzenia, komendy i log, a pliki i adresy obsługują komendy `hub_*` w Rust.
 - **Pozycję okna zapamiętuje widget**, a nie wtyczka window-state: okno zmienia
   rozmiar ze stanem i trzyma dolną krawędź. Po przeciągnięciu na lewą połowę ekranu
   postać odbija się lustrzanie.
 - **CSP:** frontend ustawia style tylko przez CSSOM (`element.style`), bez atrybutu
   `style`, a test pilnuje tego w źródłach. `style-src` dalej ma `'unsafe-inline'`, bo
   serwer Vite w trybie deweloperskim wstrzykuje CSS znacznikami `<style>`; zbudowane
-  strony nie mają żadnego stylu w HTML.
+  strony nie mają żadnego stylu w HTML. `script-src` ma `blob:` dla okna Hubu: kod
+  `view.js` z vaulta trafia do strony jako skrypt z adresu `blob:` (bez `unsafe-eval`).
+- **Hub w oknie aplikacji (etap 3).** Kod Hubu zostaje w vaulcie, a nie w tym repo
+  (repo jest publiczne, a Hub ma dane właściciela), więc każda zmiana `view.js` działa
+  od razu w Obsidianie i w oknie. Okno podsuwa Hubowi to, czego używa z Dataview
+  (`dv.page`, `dv.pages` z folderu, pliku albo tagu, `dv.io.load`, `file.tasks`) i
+  z Obsidiana (`app.vault`, `app.fileManager`, `app.workspace.openLinkText`, `Notice`,
+  `require("fs")` tylko do odczytu `dzien.json`). Daty z frontmattera są tekstem, a nie
+  obiektami Luxona. Zapisy idą przez Rust: świeży odczyt, zapis atomowy tylko wtedy,
+  gdy plik ma wciąż treść, z której Hub zrobił zmianę (inaczej od nowa, do trzech
+  razy), zachowanie BOM i CRLF, kopia `Zadania.md` w `kopie\`. Frontmatter zmienia się
+  linia po linii, pola bez zmian zostają bajt w bajt. Ścieżki spoza vaulta, z `..` i
+  z ukrytych folderów (`.obsidian`, `.trash`) są odrzucane, a zapis dotyczy tylko
+  plików `.md`. Przeniesienie notatki nie poprawia linków w innych notatkach (Hub
+  przenosi bez zmiany nazwy, więc linki po nazwie działają). Link do strony otwiera
+  przeglądarka (tylko http, https i mailto); aplikacja sama niczego z sieci nie pobiera.
+  Zmiany w vaulcie zgłasza obserwator `notify` na folderze vaulta, gdy okno jest
+  otwarte, a w zapasie okno przegląda vault co minutę.
 - **Błędy frontendu:** oba okna (widget i ustawienia) wysyłają nieobsłużone błędy do
   pliku logu, a żadna obietnica z mostu nie jest porzucona bez `.catch` (test w źródłach).
 - **Dodatkowe oficjalne wtyczki:** dialog (wybór pliku i folderu), opener, log.

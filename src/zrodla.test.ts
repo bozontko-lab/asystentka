@@ -30,8 +30,8 @@ describe("źródła frontendu", () => {
     expect(zle).toEqual([]);
   });
 
-  it("oba okna zgłaszają nieobsłużone błędy do logu", () => {
-    for (const plik of ["main.ts", "ustawienia.ts"]) {
+  it("każde okno zgłasza nieobsłużone błędy do logu", () => {
+    for (const plik of ["main.ts", "ustawienia.ts", "hub.ts"]) {
       const kod = odczyt(plik);
       expect(kod, plik).toContain('addEventListener("error"');
       expect(kod, plik).toContain('addEventListener("unhandledrejection"');

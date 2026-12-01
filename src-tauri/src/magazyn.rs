@@ -1,6 +1,6 @@
 //! Własne pliki widgetu w `%APPDATA%\Asystentka` (SPEC.md, B3): `dzien.json`
-//! ze stanem dnia i `okno.json` z położeniem okna. Ustawienia obsługuje
-//! moduł `ustawienia`.
+//! ze stanem dnia, `okno.json` z położeniem okna i `okno_hubu.json` z oknem Hubu
+//! (etap 3). Ustawienia obsługuje moduł `ustawienia`.
 
 use std::fs;
 use std::path::PathBuf;
@@ -10,6 +10,7 @@ use chrono::NaiveDate;
 use crate::czas::{self, Chwila};
 use crate::dzien::DzienStan;
 use crate::dziennik::WpisSesji;
+use crate::hub::StanOkna as StanOknaHubu;
 use crate::okno::KotwicaOkna;
 use crate::pliki;
 
@@ -32,6 +33,15 @@ impl Magazyn {
 
     fn plik_okna(&self) -> PathBuf {
         self.katalog.join("okno.json")
+    }
+
+    fn plik_okna_hubu(&self) -> PathBuf {
+        self.katalog.join("okno_hubu.json")
+    }
+
+    /// `dzien.json`, który okno Hubu czyta tak jak Hub w Obsidianie (tylko odczyt).
+    pub fn dzien_json(&self) -> PathBuf {
+        self.plik_dnia()
     }
 
     /// Folder kopii pliku zadań, odkładanych przed każdym zapisem widgetu.
@@ -84,6 +94,17 @@ impl Magazyn {
         fs::create_dir_all(&self.katalog).map_err(|e| e.to_string())?;
         let json = serde_json::to_string_pretty(kotwica).map_err(|e| e.to_string())?;
         pliki::zapisz_atomowo(&self.plik_okna(), json.as_bytes()).map_err(|e| e.to_string())
+    }
+
+    /// Okno Hubu: czy było otwarte i gdzie stało. Brak albo uszkodzony plik to okno domyślne.
+    pub fn wczytaj_okno_hubu(&self) -> StanOknaHubu {
+        pliki::czytaj_tekst(&self.plik_okna_hubu()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+    }
+
+    pub fn zapisz_okno_hubu(&self, stan: &StanOknaHubu) -> Result<(), String> {
+        fs::create_dir_all(&self.katalog).map_err(|e| e.to_string())?;
+        let json = serde_json::to_string_pretty(stan).map_err(|e| e.to_string())?;
+        pliki::zapisz_atomowo(&self.plik_okna_hubu(), json.as_bytes()).map_err(|e| e.to_string())
     }
 
     /// Sesje z rejestru wersji 1 (`dni/RRRR-MM-DD.json`), żeby przejście na
