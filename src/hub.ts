@@ -45,6 +45,11 @@ interface Skan {
  */
 export interface SaichanHubu {
   rozpocznij(projekt: string, zadanie: string, opcje?: { przelacz?: boolean }): Promise<void>;
+  /** Trwająca sesja, jak przyciski widgetu: pauza, wznowienie, Zrobione (ptaszek w pliku) i Przerwij. */
+  pauza(): Promise<void>;
+  wznow(): Promise<void>;
+  zrobione(): Promise<void>;
+  przerwij(): Promise<void>;
 }
 
 declare global {
@@ -142,12 +147,22 @@ const app = utworzApp(
   zasoby,
 );
 
+/** Komenda widgetu dla trwającej sesji; po niej Hub rysuje się od nowa ze świeżym dzien.json. */
+async function sesja(komenda: "pauza" | "wznow" | "zrobione" | "przerwij"): Promise<void> {
+  await invoke(komenda);
+  zaplanuj(0, true);
+}
+
 const saichan: SaichanHubu = {
   async rozpocznij(projekt, zadanie, opcje = {}) {
     await invoke("hub_rozpocznij", { projekt, zadanie, przelacz: Boolean(opcje.przelacz) });
     // Nowa sesja jest już w dzien.json: Hub rysuje się od nowa z licznikiem na tym zadaniu.
     zaplanuj(0, true);
   },
+  pauza: () => sesja("pauza"),
+  wznow: () => sesja("wznow"),
+  zrobione: () => sesja("zrobione"),
+  przerwij: () => sesja("przerwij"),
 };
 
 // ---- dane z dysku ----------------------------------------------------------------------
