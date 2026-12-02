@@ -43,6 +43,7 @@ Obsidiana. SPEC 2.1 tej części jeszcze nie opisuje; szczegóły są w „Decyz
 | :-- | :-- | :-- |
 | 1 | Okno Hubu: Hub z vaulta, zapisy przez Rust, odświeżanie przy zmianach w vaulcie, położenie i monitor okna, skrót „Hub” na pulpicie, `--hub`, pozycja „Otwórz Hub” w menu | gotowe w kodzie, testy na atrapach; okno do sprawdzenia na Windows |
 | 2 | ▶ przy zadaniu w Hubie włącza licznik (`window.hqSaichan.rozpocznij`, komenda `hub_rozpocznij`); przełączenie z innego zadania za zgodą, jak po Przerwij | gotowe w kodzie, testy rdzenia; przycisk w `view.js` w vaulcie |
+| 3 | Sterowanie trwającą sesją z Hubu: `window.hqSaichan.pauza`, `wznow`, `zrobione`, `przerwij` (te same komendy, co przyciski widgetu) | gotowe w kodzie; przyciski w `view.js` w vaulcie |
 
 Dwa błędy z wersji 2 miały przyczyny, które poprawka usuwa:
 
