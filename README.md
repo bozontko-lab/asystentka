@@ -381,7 +381,8 @@ asystentka/
   linia po linii, pola bez zmian zostają bajt w bajt. Ścieżki spoza vaulta, z `..` i
   z ukrytych folderów (`.obsidian`, `.trash`) są odrzucane, a zapis dotyczy tylko
   plików `.md`. Przeniesienie notatki nie poprawia linków w innych notatkach (Hub
-  przenosi bez zmiany nazwy, więc linki po nazwie działają). Link do strony otwiera
+  przenosi bez zmiany nazwy, więc linki po nazwie działają). Plik vaulta, który nie jest
+  notatką (np. widok `.base`), okno otwiera w Obsidianie przez `obsidian://`. Link do strony otwiera
   przeglądarka (tylko http, https i mailto); aplikacja sama niczego z sieci nie pobiera.
   Zmiany w vaulcie zgłasza obserwator `notify` na folderze vaulta, gdy okno jest
   otwarte, a w zapasie okno przegląda vault co minutę.

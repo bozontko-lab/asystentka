@@ -363,15 +363,19 @@ pub async fn hub_zasob(apl: Apl<'_>, sciezka: String) -> Result<tauri::ipc::Resp
     hub::obrazek(&apl.vault()?, &sciezka).map(tauri::ipc::Response::new)
 }
 
-/// Link z Hubu: notatkę otwiera Obsidian.
+/// Link z Hubu: notatkę albo inny plik vaulta (np. bank pomysłów `.base`) otwiera Obsidian.
 #[tauri::command]
 pub async fn hub_otworz(apl: Apl<'_>, sciezka: String) -> Result<(), String> {
     let plik = hub::w_vaulcie(&apl.vault()?, &sciezka)?;
     if !plik.is_file() {
-        return Err(format!("nie ma notatki {sciezka}"));
+        return Err(format!("nie ma pliku {sciezka}"));
     }
-    apl.otworz_plik(&plik);
-    Ok(())
+    if crate::ustawienia::to_plik_markdown(&plik) {
+        apl.otworz_plik(&plik);
+        Ok(())
+    } else {
+        apl.otworz_w_obsidianie(&plik)
+    }
 }
 
 /// Adres z Hubu (np. arkusz CRM) otwiera przeglądarka; aplikacja sama niczego nie pobiera.
