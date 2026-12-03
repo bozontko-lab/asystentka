@@ -1042,6 +1042,12 @@ impl Aplikacja {
         }
     }
 
+    /// Plik vaulta z okna Hubu, który nie jest notatką (np. widok `.base`, tablica `.canvas`):
+    /// zawsze przez adres `obsidian://`, nigdy programem przypisanym w systemie.
+    pub fn otworz_w_obsidianie(&self, plik: &Path) -> Result<(), String> {
+        self.app.opener().open_url(obsidian::adres_otwarcia(plik), None::<&str>).map_err(|e| e.to_string())
+    }
+
     /// Okno widgetu domyślnie nie przejmuje fokusu (B6). Pola tekstowe
     /// (kreator, „Dodaj zadanie”) potrzebują klawiatury, więc na czas
     /// wpisywania okno staje się aktywowalne.
