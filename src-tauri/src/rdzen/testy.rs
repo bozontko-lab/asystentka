@@ -1891,7 +1891,7 @@ fn zrobione_przy_cyklicznym_zapisuje_czas_bez_ptaszka_a_komentarz_trafia_do_dzie
     r.zrobione(t("09:25:00"));
 
     assert!(
-        sr.zadania().contains("\n- [ ] Planowanie [cykl:: codziennie] [czas:: 20]\n"),
+        sr.zadania().contains("\n- [ ] Planowanie [czas:: 20] [cykl:: codziennie]\n"),
         "czas dopisany, ptaszka i daty nie ma: {}",
         sr.zadania()
     );
@@ -1902,7 +1902,7 @@ fn zrobione_przy_cyklicznym_zapisuje_czas_bez_ptaszka_a_komentarz_trafia_do_dzie
 
     // Cofnij nie odznacza ptaszka, którego nie ma, i zostawia komentarz w nowej sesji.
     r.cofnij(t("09:25:05"));
-    assert!(sr.zadania().contains("\n- [ ] Planowanie [cykl:: codziennie] [czas:: 20]\n"));
+    assert!(sr.zadania().contains("\n- [ ] Planowanie [czas:: 20] [cykl:: codziennie]\n"));
     assert_eq!(r.dz.sesja.as_ref().unwrap().komentarz.as_deref(), Some("ustalone: montaż w piątek"));
 }
 
