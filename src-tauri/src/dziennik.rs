@@ -32,6 +32,9 @@ pub struct WpisSesji {
     /// Komentarz do sesji, na końcu linii po „ — ”.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub komentarz: Option<String>,
+    /// Czas dopisany ręcznie (praca bez licznika): zamiast godzin linia ma „ręcznie”.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reczny: bool,
 }
 
 /// Sekcja „Podsumowanie dnia”, dopisywana przy końcu pracy.
@@ -101,7 +104,11 @@ impl DzienPracy {
 
 /// `- [x] 09:12–10:05 · Scenariusz: intro · 47 min (szac. 60) · Film #1 · FIFA · 40 Hz — komentarz`
 pub fn linia(s: &WpisSesji) -> String {
-    let godziny = format!("{}–{}", czas::godzina_minuta(s.start), czas::godzina_minuta(s.koniec));
+    let godziny = if s.reczny {
+        "ręcznie".to_string()
+    } else {
+        format!("{}–{}", czas::godzina_minuta(s.start), czas::godzina_minuta(s.koniec))
+    };
     let projekt =
         if s.projekt.is_empty() || s.projekt == BEZ_PROJEKTU { String::new() } else { format!(" · {}", s.projekt) };
     let dzwiek = if s.dzwiek { " · 40 Hz" } else { "" };
@@ -198,13 +205,90 @@ pub fn aktualizuj_tresc(stara: Option<&str>, dzien: &DzienPracy) -> String {
     wynik
 }
 
+/// Dopisuje wpis do bloku dnia, którego Saichan już nie trzyma w pamięci (dzień wcześniejszy niż dziś).
+/// Istniejący blok dostaje linię za ostatnią sesją, a „Razem” i `minuty` we frontmatterze rosną o jej
+/// minuty; reszta bloku i notatki zostają bajt w bajt. Bez bloku (albo bez pliku) powstaje blok z samym
+/// tym wpisem, jak przy zwykłym zapisie dnia. BOM i CRLF zostają.
+pub fn dopisz_do_tresci(stara: Option<&str>, data: NaiveDate, wpis: &WpisSesji, cel_min: u32) -> String {
+    let surowa = stara.unwrap_or_default();
+    let bom = surowa.starts_with('\u{feff}');
+    let tekst = surowa.trim_start_matches('\u{feff}');
+    let crlf = tekst.contains("\r\n");
+    let tekst = tekst.replace("\r\n", "\n");
+    let poczatek = tekst.find(ZNACZNIK_START);
+    let razem = poczatek.and_then(|a| {
+        let koniec = a + tekst[a..].find(ZNACZNIK_KONIEC)?;
+        tekst[a..koniec].find("\n**Razem:** ").map(|r| a + r)
+    });
+    let Some(razem) = razem else {
+        let dzien = DzienPracy { data, sesje: vec![wpis.clone()], cel_min, ..DzienPracy::default() };
+        return aktualizuj_tresc(stara, &dzien);
+    };
+    // minuty dnia przed dopisaniem: z frontmattera, a bez niego suma „· N min” z linii bloku
+    let (frontmatter, _) = rozdziel_frontmatter(&tekst);
+    let z_frontmattera = frontmatter
+        .as_ref()
+        .and_then(|f| f.iter().find_map(|l| l.strip_prefix("minuty:").and_then(|m| m.trim().parse::<u32>().ok())));
+    let przed = z_frontmattera.unwrap_or_else(|| {
+        let a = poczatek.unwrap_or_default();
+        tekst[a..razem]
+            .lines()
+            .filter(|l| l.starts_with("- ["))
+            .filter_map(|l| l.split(" · ").find_map(|c| c.strip_suffix(" min").and_then(|m| m.parse::<u32>().ok())))
+            .sum()
+    });
+    let nowe = przed + wpis.minuty;
+    // linia „**Razem:** …”: zmienia się tylko czas przed „ z celu” albo „ · **Plan:**”
+    let start_razem = razem + 1;
+    let koniec_razem = tekst[start_razem..].find('\n').map_or(tekst.len(), |k| start_razem + k);
+    let linia_razem = &tekst[start_razem..koniec_razem];
+    let po_czasie = ["z celu ", "· **Plan:**"]
+        .iter()
+        .filter_map(|w| linia_razem.find(w))
+        .min()
+        .map_or("", |i| &linia_razem[i - 1..]);
+    let nowa_razem = format!("**Razem:** {}{po_czasie}", czas::minuty_tekst(nowe));
+    // `razem` wskazuje pustą linię przed „Razem”: nowa linia staje za ostatnią sesją (albo pod nagłówkiem)
+    let mut wynik = format!("{}{}\n\n{nowa_razem}{}", &tekst[..razem], linia(wpis), &tekst[koniec_razem..]);
+    if z_frontmattera.is_some() {
+        let z_minutami = match rozdziel_frontmatter(&wynik) {
+            (Some(f), reszta) => {
+                Some(format!("---\n{}\n---\n{reszta}", ustaw_pola(f, &[("minuty", nowe.to_string())]).join("\n")))
+            }
+            _ => None,
+        };
+        if let Some(t) = z_minutami {
+            wynik = t;
+        }
+    }
+    if crlf {
+        wynik = wynik.replace('\n', "\r\n");
+    }
+    if bom {
+        wynik.insert(0, '\u{feff}');
+    }
+    wynik
+}
+
+/// Zapis wpisu do dziennika wcześniejszego dnia (`dopisz_do_tresci`).
+pub fn dopisz(folder: &Path, data: NaiveDate, wpis: &WpisSesji, cel_min: u32) -> Result<(), String> {
+    folder_dziennika(folder)?;
+    let plik = sciezka_pliku(folder, data);
+    let stara = match std::fs::read_to_string(&plik) {
+        Ok(t) => Some(t),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("nie mogę przeczytać {}: {e}", plik.display())),
+    };
+    let nowa = dopisz_do_tresci(stara.as_deref(), data, wpis, cel_min);
+    pliki::zapisz_atomowo(&plik, nowa.as_bytes()).map_err(|e| format!("nie mogę zapisać {}: {e}", plik.display()))
+}
+
 pub fn sciezka_pliku(folder: &Path, data: NaiveDate) -> PathBuf {
     folder.join(format!("{}.md", czas::data_iso(data)))
 }
 
-/// Zapisuje dzień do pliku w vaulcie. Tworzy sam folder dziennika, jeśli
-/// istnieje folder nad nim (vault), ale nie zakłada całych ścieżek.
-pub fn zapisz(folder: &Path, dzien: &DzienPracy) -> Result<(), String> {
+/// Tworzy sam folder dziennika, jeśli istnieje folder nad nim (vault), ale nie zakłada całych ścieżek.
+fn folder_dziennika(folder: &Path) -> Result<(), String> {
     if !folder.is_dir() {
         match folder.parent() {
             Some(vault) if vault.is_dir() => {
@@ -213,6 +297,12 @@ pub fn zapisz(folder: &Path, dzien: &DzienPracy) -> Result<(), String> {
             _ => return Err(format!("folder dziennika {} jest niedostępny", folder.display())),
         }
     }
+    Ok(())
+}
+
+/// Zapisuje dzień do pliku w vaulcie (folder dziennika jak w `folder_dziennika`).
+pub fn zapisz(folder: &Path, dzien: &DzienPracy) -> Result<(), String> {
+    folder_dziennika(folder)?;
     let plik = sciezka_pliku(folder, dzien.data);
     // Bez zdejmowania BOM: `aktualizuj_tresc` zostawia go w notatce.
     let stara = match std::fs::read_to_string(&plik) {
@@ -267,6 +357,7 @@ Na jutro: Montaż: plansze 1–5, Odpisać na maila od montażysty
             zrobione,
             dzwiek: false,
             komentarz: None,
+            reczny: false,
         }
     }
 
@@ -408,6 +499,60 @@ Na jutro: Montaż: plansze 1–5, Odpisać na maila od montażysty
         );
         assert_eq!(komentarz_sesji(" \n "), None, "pusty to brak komentarza");
         assert_eq!(komentarz_sesji(&"a".repeat(600)).map(|k| k.chars().count()), Some(500));
+    }
+
+    fn reczny(minuty: u32, zrobione: bool) -> WpisSesji {
+        let mut w = wpis(
+            "Montaż: plansze 1–5",
+            120,
+            "2026-11-02T18:00:00+01:00",
+            "2026-11-02T18:00:00+01:00",
+            minuty,
+            zrobione,
+        );
+        w.reczny = true;
+        w
+    }
+
+    #[test]
+    fn wpis_reczny_ma_zamiast_godzin_slowo_recznie() {
+        assert_eq!(linia(&reczny(45, false)), "- [ ] ręcznie · Montaż: plansze 1–5 · 45 min · w toku · Film #1 · FIFA");
+        let mut w = reczny(30, true);
+        w.komentarz = Some("w pociągu".into());
+        assert_eq!(linia(&w), "- [x] ręcznie · Montaż: plansze 1–5 · 30 min (szac. 120) · Film #1 · FIFA — w pociągu");
+    }
+
+    #[test]
+    fn dopisanie_do_wczesniejszego_dnia_zmienia_tylko_linie_razem_i_minuty() {
+        let d = dzien_z_przykladu();
+        let stara = aktualizuj_tresc(Some("---\ntags: [dziennik]\n---\nNotatka rano.\n"), &d);
+        let nowa = dopisz_do_tresci(Some(&stara), d.data, &reczny(45, false), 240);
+        let oczekiwana = stara
+            .replace("minuty: 132", "minuty: 177")
+            .replace(
+                "· 40 min (szac. 30) · Film #1 · FIFA\n\n**Razem:** 2 h 12 min z celu",
+                "· 40 min (szac. 30) · Film #1 · FIFA\n- [ ] ręcznie · Montaż: plansze 1–5 · 45 min · w toku · Film #1 · FIFA\n\n**Razem:** 2 h 57 min z celu",
+            );
+        assert_ne!(stara, oczekiwana, "zamiany muszą coś trafić");
+        assert_eq!(nowa, oczekiwana);
+        // CRLF i BOM zostają
+        let windows = format!("\u{feff}{}", stara.replace('\n', "\r\n"));
+        assert_eq!(
+            dopisz_do_tresci(Some(&windows), d.data, &reczny(45, false), 240),
+            format!("\u{feff}{}", oczekiwana.replace('\n', "\r\n"))
+        );
+    }
+
+    #[test]
+    fn dopisanie_do_dnia_bez_bloku_zaklada_blok() {
+        let data = NaiveDate::from_ymd_opt(2026, 11, 2).unwrap();
+        let nowa = dopisz_do_tresci(None, data, &reczny(45, true), 0);
+        assert!(nowa.contains("minuty: 45\n"), "{nowa}");
+        assert!(nowa.contains("\n- [x] ręcznie · Montaż: plansze 1–5 · 45 min (szac. 120) · Film #1 · FIFA\n\n**Razem:** 45 min · **Plan:** 0 z 0 zadań"), "{nowa}");
+        // drugi wpis do tego samego dnia: linia za pierwszą, bez „z celu”
+        let druga = dopisz_do_tresci(Some(&nowa), data, &reczny(15, false), 0);
+        assert!(druga.contains("minuty: 60\n"), "{druga}");
+        assert!(druga.contains("· FIFA\n- [ ] ręcznie · Montaż: plansze 1–5 · 15 min · w toku · Film #1 · FIFA\n\n**Razem:** 1 h · **Plan:** 0 z 0 zadań"), "{druga}");
     }
 
     #[test]

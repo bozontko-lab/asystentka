@@ -1923,3 +1923,75 @@ fn bez_celu_wybor_nigdy_nie_jest_za_duzy_a_dziennik_nie_porownuje() {
     sesja(&mut r, &miniatura(), "09:10:00", "09:40:00", true);
     assert!(sr.dziennik("2026-10-30").contains("**Razem:** 30 min · **Plan:**"));
 }
+
+// ---- czas dopisany ręcznie (praca bez licznika) -------------------------------------------------
+
+fn data(iso: &str) -> NaiveDate {
+    NaiveDate::parse_from_str(iso, "%Y-%m-%d").unwrap()
+}
+
+#[test]
+fn czas_bez_licznika_dzis_trafia_do_zadania_i_do_dziennika_dnia() {
+    let sr = Srodowisko::nowe();
+    let mut r = sr.rdzen(t("09:00:00"));
+    r.tick(t("09:00:06"));
+    r.zatwierdz_wybor(t("09:00:30"));
+    r.dopisz_czas(&montaz(), 45, data("2026-10-30"), false, "w pociągu", t("15:00:00")).unwrap();
+    assert!(
+        sr.zadania().contains("- [ ] Montaż: plansze 1–5 [szac:: 120] [czas:: 90] [termin:: 2026-11-05]\n"),
+        "{}",
+        sr.zadania()
+    );
+    let dz = sr.dziennik("2026-10-30");
+    assert!(
+        dz.contains("- [ ] ręcznie · Montaż: plansze 1–5 · 45 min · w toku · Film #1 · FIFA — w pociągu\n"),
+        "{dz}"
+    );
+    assert!(dz.contains("**Razem:** 45 min z celu"), "liczy się do sumy dnia: {dz}");
+
+    r.dopisz_czas(&mail(), 10, data("2026-10-30"), true, "", t("15:01:00")).unwrap();
+    assert!(
+        sr.zadania().contains("- [x] Odpisać na maila od montażysty [szac:: 15] [czas:: 10] ✅ 2026-10-30\n"),
+        "{}",
+        sr.zadania()
+    );
+    assert!(sr
+        .dziennik("2026-10-30")
+        .contains("- [x] ręcznie · Odpisać na maila od montażysty · 10 min (szac. 15) · Inbox\n"));
+}
+
+#[test]
+fn czas_bez_licznika_na_wczesniejszy_dzien_dopisuje_linie_w_tamtym_dzienniku() {
+    let sr = Srodowisko::nowe();
+    let mut r = sr.rdzen(t("09:00:00"));
+    r.dopisz_czas(&miniatura(), 30, data("2026-10-28"), true, "", t("09:01:00")).unwrap();
+    assert!(
+        sr.zadania().contains("- [x] Miniatura [szac:: 30] [czas:: 30] ✅ 2026-10-28\n"),
+        "ptaszek z datą tamtego dnia: {}",
+        sr.zadania()
+    );
+    let dz = sr.dziennik("2026-10-28");
+    assert!(dz.contains("minuty: 30\n"), "{dz}");
+    assert!(dz.contains("- [x] ręcznie · Miniatura · 30 min (szac. 30) · Film #1 · FIFA\n\n**Razem:** 30 min"), "{dz}");
+    assert!(r.dz.sesje.is_empty(), "dzisiejszy rejestr bez zmian");
+}
+
+#[test]
+fn czas_bez_licznika_odmawia_bez_zmian() {
+    let sr = Srodowisko::nowe();
+    let mut r = sr.rdzen(t("09:00:00"));
+    let przed = sr.zadania();
+    assert!(r.dopisz_czas(&montaz(), 0, data("2026-10-30"), false, "", t("09:01:00")).is_err());
+    assert!(r.dopisz_czas(&montaz(), 24 * 60 + 1, data("2026-10-30"), false, "", t("09:01:00")).is_err());
+    assert!(r.dopisz_czas(&montaz(), 30, data("2026-10-31"), false, "", t("09:01:00")).is_err(), "jutro");
+    assert!(r.dopisz_czas(&k("Inbox", "Nie ma"), 30, data("2026-10-30"), false, "", t("09:01:00")).is_err());
+    r.tick(t("09:00:06"));
+    r.zatwierdz_wybor(t("09:00:30"));
+    r.rozpocznij(&montaz(), t("09:05:00")).unwrap();
+    assert!(
+        r.dopisz_czas(&montaz(), 30, data("2026-10-30"), true, "", t("09:06:00")).is_err(),
+        "ptaszek tylko przez licznik"
+    );
+    assert_eq!(sr.zadania(), przed);
+    assert!(r.dz.sesje.is_empty());
+}
