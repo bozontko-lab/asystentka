@@ -1955,7 +1955,9 @@ fn czas_bez_licznika_dzis_trafia_do_zadania_i_do_dziennika_dnia() {
         "{}",
         sr.zadania()
     );
-    assert!(sr.dziennik("2026-10-30").contains("- [x] ręcznie · Odpisać na maila od montażysty · 10 min (szac. 15) · Inbox\n"));
+    assert!(sr
+        .dziennik("2026-10-30")
+        .contains("- [x] ręcznie · Odpisać na maila od montażysty · 10 min (szac. 15) · Inbox\n"));
 }
 
 #[test]
