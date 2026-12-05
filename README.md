@@ -45,6 +45,7 @@ Obsidiana. SPEC 2.1 tej części jeszcze nie opisuje; szczegóły są w „Decyz
 | 2 | ▶ przy zadaniu w Hubie włącza licznik (`window.hqSaichan.rozpocznij`, komenda `hub_rozpocznij`); przełączenie z innego zadania za zgodą, jak po Przerwij | gotowe w kodzie, testy rdzenia; przycisk w `view.js` w vaulcie |
 | 3 | Sterowanie trwającą sesją z Hubu: `window.hqSaichan.pauza`, `wznow`, `zrobione`, `przerwij` (te same komendy, co przyciski widgetu) | gotowe w kodzie; przyciski w `view.js` w vaulcie |
 | 4 | Zadania cykliczne `[cykl:: …]`, komentarz do sesji (`window.hqSaichan.komentarz`, komenda `hub_komentarz`), dzień bez celu (`cel_dzienny_min` 0) | gotowe w kodzie, testy rdzenia i dziennika; pole komentarza w `view.js` w vaulcie |
+| 5 | Czas zrobiony bez licznika: `window.hqSaichan.dopiszCzas({ projekt, zadanie, minuty, dzien, zrobione, komentarz })`, komenda `hub_dopisz_czas` | gotowe w kodzie, testy rdzenia i dziennika; formularz „+ czas” w `view.js` w vaulcie |
 
 Dwa błędy z wersji 2 miały przyczyny, które poprawka usuwa:
 
@@ -259,6 +260,10 @@ w okienku Ustawienia (działa od razu).
    w wyborze. Komentarz wpisany w Hubie przy trwającej sesji pojawia się po „ — ” na końcu
    jej linii w dzienniku. „Zrobione” dopisuje czas, ale ptaszka w `Zadania.md` nie stawia;
    następnego dnia zadanie znów jest w wyborze.
+11. **Czas bez licznika:** w Hubie „+ czas” przy zadaniu, 45 min na dziś: `[czas:: …]` rośnie
+    o 45, w dzisiejszym dzienniku jest linia `ręcznie · … · 45 min`, a „Razem” rośnie. To samo
+    na wczoraj: linia trafia do bloku wczorajszego dziennika (notatki poza blokiem bez zmian).
+    Z „oznacz jako zrobione” ptaszek ma datę wybranego dnia.
 10. **Bez celu:** w Ustawieniach wpisz 0 jako dzienny cel. Wybór nie robi się koralowy
     i nie ma dymka „za dużo”, a podsumowanie pokazuje sam przepracowany czas, bez paska.
 
@@ -410,6 +415,15 @@ asystentka/
   (`window.hqSaichan.komentarz(tekst)`); pusty go usuwa. Komentarz jest w `dzien.json`
   przy sesji i trafia na koniec jej linii w dzienniku po „ — ”, w jednej linii, do 500
   znaków. Cofnij przenosi go do wznowionej sesji.
+- **Czas zrobiony bez licznika.** Hub może dopisać czas pracy wykonanej bez licznika
+  (`window.hqSaichan.dopiszCzas`): minuty dochodzą do `[czas:: …]` zadania, a dziennik wybranego
+  dnia dostaje linię `- [ ] ręcznie · Zadanie · 45 min · w toku · Projekt` (z „zrobione”: `[x]`
+  i ptaszek w pliku z datą tego dnia; zadanie cykliczne ptaszka nie dostaje). Dziś to zwykły
+  wpis w rejestrze dnia (liczy się do sumy i planu). Dzień wcześniejszy Saichan już nie trzyma
+  w pamięci, więc jego blok w dzienniku dostaje jedną linię za ostatnią sesją, a „Razem”
+  i `minuty` we frontmatterze rosną o jej minuty; bez bloku powstaje blok z samym tym wpisem.
+  Przyszłego dnia nie można, a ptaszka przy zadaniu na liczniku też nie (to robi „Zrobione”).
+  Od 1 minuty do 24 h. SPEC zna tylko sesje z licznika; to dodatek zgłoszony tutaj.
 - **Dzień bez celu.** `cel_dzienny_min` 0 (w okienkach: 0 godzin) wyłącza cel: wybór nigdy
   nie jest „za duży”, reakcja na koniec dnia nie bierze celu pod uwagę (najwyżej dumna
   albo czuła, zależnie od godziny pracy i planu), a dziennik i podsumowanie pokazują sam

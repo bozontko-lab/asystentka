@@ -133,6 +133,7 @@ impl Magazyn {
                             zrobione: s.get("status").and_then(|m| m.as_str()) == Some("Zrobione"),
                             dzwiek: false,
                             komentarz: None,
+                            reczny: false,
                         })
                     })
                     .collect()

@@ -398,6 +398,24 @@ pub async fn hub_rozpocznij(apl: Apl<'_>, projekt: String, zadanie: String, prze
     })
 }
 
+/// Czas zrobiony bez licznika, z Hubu: `dzien` to `RRRR-MM-DD` (dziś albo wcześniej).
+#[tauri::command]
+pub async fn hub_dopisz_czas(
+    apl: Apl<'_>,
+    projekt: String,
+    zadanie: String,
+    minuty: u32,
+    dzien: String,
+    zrobione: bool,
+    komentarz: String,
+) -> Result<(), String> {
+    let dzien = chrono::NaiveDate::parse_from_str(&dzien, "%Y-%m-%d").map_err(|_| format!("zła data: {dzien}"))?;
+    apl.inner().wykonaj(|r, t| {
+        r.odswiez_zadania();
+        r.dopisz_czas(&Klucz { projekt, zadanie }, minuty, dzien, zrobione, &komentarz, t)
+    })
+}
+
 /// Komentarz do trwającej sesji z Hubu (np. przy planowaniu); trafia do jej wpisu w dzienniku.
 #[tauri::command]
 pub async fn hub_komentarz(apl: Apl<'_>, tekst: String) -> Result<(), String> {

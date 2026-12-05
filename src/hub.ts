@@ -52,6 +52,17 @@ export interface SaichanHubu {
   przerwij(): Promise<void>;
   /** Komentarz do trwającej sesji (pusty usuwa); trafia do jej wpisu w dzienniku. */
   komentarz(tekst: string): Promise<void>;
+  /** Czas zrobiony bez licznika: minuty do zadania i wpis „ręcznie” w dzienniku dnia `dzien` (RRRR-MM-DD). */
+  dopiszCzas(c: CzasReczny): Promise<void>;
+}
+
+export interface CzasReczny {
+  projekt: string;
+  zadanie: string;
+  minuty: number;
+  dzien: string;
+  zrobione?: boolean;
+  komentarz?: string;
 }
 
 declare global {
@@ -167,6 +178,17 @@ const saichan: SaichanHubu = {
   przerwij: () => sesja("przerwij"),
   async komentarz(tekst) {
     await invoke("hub_komentarz", { tekst });
+    zaplanuj(0, true);
+  },
+  async dopiszCzas(c) {
+    await invoke("hub_dopisz_czas", {
+      projekt: c.projekt,
+      zadanie: c.zadanie,
+      minuty: c.minuty,
+      dzien: c.dzien,
+      zrobione: !!c.zrobione,
+      komentarz: c.komentarz ?? "",
+    });
     zaplanuj(0, true);
   },
 };

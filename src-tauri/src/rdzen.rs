@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use chrono::{Duration, NaiveTime};
+use chrono::{Duration, NaiveDate, NaiveTime};
 use serde::Serialize;
 
 use crate::czas::{self, Chwila};
@@ -1232,6 +1232,66 @@ impl Rdzen {
         self.rozpocznij(klucz, teraz)
     }
 
+    /// Czas zrobiony bez licznika (z Hubu): `minuty` dochodzą do `[czas:: …]` zadania, a dziennik wybranego
+    /// dnia dostaje linię „ręcznie”. Dziś to zwykły wpis w rejestrze dnia (liczy się do sumy i planu),
+    /// a dzień wcześniejszy dostaje linię w istniejącym bloku. `zrobione` stawia ptaszek z datą tego dnia
+    /// (zadanie cykliczne go nie dostaje). Wszystko jest sprawdzane przed zapisem, więc błąd niczego nie zmienia.
+    pub fn dopisz_czas(
+        &mut self,
+        klucz: &Klucz,
+        minuty: u32,
+        dzien: NaiveDate,
+        zrobione: bool,
+        komentarz: &str,
+        teraz: Chwila,
+    ) -> Result<(), String> {
+        if !(1..=24 * 60).contains(&minuty) {
+            return Err("czas musi mieć od 1 minuty do 24 godzin".into());
+        }
+        if dzien > self.dz.data {
+            return Err("czasu nie da się dopisać na przyszły dzień".into());
+        }
+        let z = self.zadanie(klucz).ok_or_else(|| format!("nie znam zadania „{}”", klucz.zadanie))?;
+        let (szac_min, juz_zrobione, cykliczne) = (z.szac_min, z.zrobione, z.cykliczne);
+        let na_liczniku = self.dz.sesja.as_ref().is_some_and(|s| s.zadanie.klucz == *klucz);
+        if zrobione && !juz_zrobione && !cykliczne && na_liczniku {
+            return Err("to zadanie jest teraz na liczniku; zakończ je „Zrobione”".into());
+        }
+        let wpis = WpisSesji {
+            projekt: klucz.projekt.clone(),
+            zadanie: klucz.zadanie.clone(),
+            szac_min,
+            start: teraz,
+            koniec: teraz,
+            sekundy: i64::from(minuty) * 60,
+            minuty,
+            zrobione: zrobione || juz_zrobione,
+            dzwiek: false,
+            komentarz: dziennik::komentarz_sesji(komentarz),
+            reczny: true,
+        };
+        if dzien == self.dz.data {
+            self.dz.sesje.push(wpis);
+        } else {
+            let folder = self.ust.folder_dziennika().ok_or_else(|| "nie ma folderu dziennika".to_string())?;
+            dziennik::dopisz(&folder, dzien, &wpis, self.ust.cel_dzienny_min)?;
+        }
+        self.dz.oczekujace.push(Edycja {
+            klucz: klucz.clone(),
+            minuty,
+            zrobione: (zrobione && !juz_zrobione && !cykliczne).then_some(dzien),
+            odznacz: false,
+        });
+        log::info!("czas dopisany ręcznie: {} · {minuty} min · {dzien}", klucz.zadanie);
+        self.brudny = true;
+        self.zastosuj_edycje(teraz);
+        if dzien == self.dz.data {
+            self.zapisz_dziennik();
+        }
+        self.zapisz_stan(teraz);
+        Ok(())
+    }
+
     /// Plan albo sesja po godzinie zamknięcia to Twój wybór: dzień nie zamyka się już sam.
     fn pozna_praca(&mut self, teraz: Chwila) {
         if teraz.time() >= self.ust.koniec_dnia() {
@@ -1643,6 +1703,7 @@ impl Rdzen {
             zrobione,
             dzwiek: s.dzwiek_wiekszosc(teraz),
             komentarz: s.komentarz.clone(),
+            reczny: false,
         };
         self.dz.sesje.push(wpis.clone());
         self.dz.oczekujace.push(Edycja {
