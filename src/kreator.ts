@@ -32,11 +32,15 @@ export function nazwaFolderu(sciezka: string): string {
 }
 
 /** Godziny z pola (przecinek albo kropka) na minuty; `null`, gdy to nie liczba z zakresu 0,25–24 h. */
+/** Godziny z pola „Dzienny cel” na minuty. 0 to dzień bez celu (praca raz 2 h, raz 12 h). */
 export function godzinyNaMinuty(tekst: string): number | null {
   const h = Number.parseFloat(tekst.trim().replace(",", "."));
+  if (h === 0) return 0;
   if (!Number.isFinite(h) || h < 0.25 || h > 24) return null;
   return Math.round(h * 60);
 }
+
+export const BLAD_CELU = "Cel dzienny to liczba godzin od 0,25 do 24 albo 0 (bez celu).";
 
 export function minutyNaGodziny(minuty: number): string {
   return String(Math.round((minuty / 60) * 100) / 100).replace(".", ",");
@@ -252,7 +256,11 @@ export class Kreator {
         { class: "pole" },
         el("label", { for: "cel" }, "Dzienny cel (godziny)"),
         w,
-        el("span", { class: "podpowiedz" }, "Do niego porównuję sumę zadań i przepracowany czas. Zmienisz go w ustawieniach."),
+        el(
+          "span",
+          { class: "podpowiedz" },
+          "Do niego porównuję sumę zadań i przepracowany czas. 0 to bez celu. Zmienisz go w ustawieniach.",
+        ),
       ),
     ];
   }
@@ -307,7 +315,7 @@ export class Kreator {
         return this.u.folder_dziennika.trim() === "" ? "Wskaż folder dziennika." : "";
       case 3:
         return godzinyNaMinuty(minutyNaGodziny(this.u.cel_dzienny_min)) === null
-          ? "Cel dzienny to liczba godzin od 0,25 do 24."
+          ? BLAD_CELU
           : "";
       default:
         return "";

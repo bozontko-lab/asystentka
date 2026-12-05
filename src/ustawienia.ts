@@ -7,7 +7,7 @@ import "./ustawienia.css";
 
 import { el } from "./dom";
 import { PoleGlosnosci } from "./dzwiek";
-import { godzinyNaMinuty, minutyNaGodziny } from "./kreator";
+import { BLAD_CELU, godzinyNaMinuty, minutyNaGodziny } from "./kreator";
 import { type Most, mostTauri, wTauri } from "./most";
 import { mostPodglad } from "./podglad";
 import { opisBledu, pole, poleSciezki, przelacznik } from "./pola";
@@ -117,7 +117,7 @@ async function start(): Promise<void> {
 
   const zbierz = (): Ustawienia | string => {
     const celMin = godzinyNaMinuty(cel.value);
-    if (celMin === null) return "Cel dzienny to liczba godzin od 0,25 do 24.";
+    if (celMin === null) return BLAD_CELU;
     return {
       ...u,
       imie: imie.value.trim(),
@@ -175,7 +175,7 @@ async function start(): Promise<void> {
     poleZadan,
     poleDziennika,
     el("h2", {}, "Dzień pracy"),
-    pole("cel", "Dzienny cel (godziny)", cel, "Do niego porównuję sumę zadań i przepracowany czas."),
+    pole("cel", "Dzienny cel (godziny)", cel, "Do niego porównuję sumę zadań i przepracowany czas. 0 to bez celu."),
     pole("koniec", "Zamknięcie dnia o godzinie", koniec, "Wtedy sam podsumowuję dzień, jeśli nie zrobiłeś tego wcześniej."),
     pole("bezczynnosc", "Pytaj „Przerwa czy praca?” po (min bez ruchu)", bezczynnosc, "0 wyłącza pytanie."),
     pole("przerwa", "Przypomnij o przerwie po (min pracy)", przerwa, "0 wyłącza przypomnienie."),

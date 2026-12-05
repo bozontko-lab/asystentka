@@ -1851,3 +1851,75 @@ fn start_z_hubu_widzi_zadanie_dopisane_do_pliku_po_odswiezeniu() {
     r.rozpocznij_z_hubu(&k("Inbox", "Nowe z Hubu"), false, t("09:10:00")).unwrap();
     assert_eq!(r.migawka().sesja.unwrap().zadanie, "Nowe z Hubu");
 }
+
+// ---- zadania cykliczne, komentarz do sesji i dzień bez celu ------------------------------------
+
+const CYKLICZNE: &str = "\n## Organizacja\n- [ ] Planowanie [cykl:: codziennie]\n";
+
+fn planowanie() -> Klucz {
+    k("Organizacja", "Planowanie")
+}
+
+#[test]
+fn zadanie_cykliczne_jest_zawsze_w_porannym_wyborze() {
+    let sr = Srodowisko::nowe();
+    fs::write(sr.plik(), format!("{ZADANIA}{CYKLICZNE}")).unwrap();
+    let mut r = sr.rdzen(t("09:00:00"));
+    r.tick(t("09:00:06"));
+    assert_eq!(r.stan(), Stan::WyborZadan);
+    assert!(r.wybor.contains(&planowanie()), "bez terminu i bez czasu, a jednak zaznaczone");
+    // Odznaczone rano wraca przy „Zmień plan”, bo jest w planach każdego dnia.
+    r.przelacz_wybor(&planowanie());
+    r.zatwierdz_wybor(t("09:00:30"));
+    r.otworz_wybor();
+    assert!(r.wybor.contains(&planowanie()));
+}
+
+#[test]
+fn zrobione_przy_cyklicznym_zapisuje_czas_bez_ptaszka_a_komentarz_trafia_do_dziennika() {
+    let sr = Srodowisko::nowe();
+    fs::write(sr.plik(), format!("{ZADANIA}{CYKLICZNE}")).unwrap();
+    let mut r = sr.rdzen(t("09:00:00"));
+    r.tick(t("09:00:06"));
+    r.przelacz_wybor(&montaz()); // w planie zostaje samo planowanie
+    r.zatwierdz_wybor(t("09:00:30"));
+    assert!(r.ustaw_komentarz("bez sesji").is_err(), "komentarz jest do trwającej sesji");
+
+    r.rozpocznij(&planowanie(), t("09:05:00")).unwrap();
+    r.ustaw_komentarz("  ustalone:\n montaż w piątek ").unwrap();
+    assert_eq!(r.dz.sesja.as_ref().unwrap().komentarz.as_deref(), Some("ustalone: montaż w piątek"));
+    r.zrobione(t("09:25:00"));
+
+    assert!(
+        sr.zadania().contains("\n- [ ] Planowanie [cykl:: codziennie] [czas:: 20]\n"),
+        "czas dopisany, ptaszka i daty nie ma: {}",
+        sr.zadania()
+    );
+    let dz = sr.dziennik("2026-10-30");
+    assert!(dz.contains("- [x] 09:05–09:25 · Planowanie · 20 min · Organizacja — ustalone: montaż w piątek\n"), "{dz}");
+    assert!(dz.contains("**Plan:** 1 z 1 zadania"), "na dziś zrobione: {dz}");
+    assert!(r.plan_wykonany());
+
+    // Cofnij nie odznacza ptaszka, którego nie ma, i zostawia komentarz w nowej sesji.
+    r.cofnij(t("09:25:05"));
+    assert!(sr.zadania().contains("\n- [ ] Planowanie [cykl:: codziennie] [czas:: 20]\n"));
+    assert_eq!(r.dz.sesja.as_ref().unwrap().komentarz.as_deref(), Some("ustalone: montaż w piątek"));
+}
+
+#[test]
+fn bez_celu_wybor_nigdy_nie_jest_za_duzy_a_dziennik_nie_porownuje() {
+    let sr = Srodowisko::nowe();
+    let mut r = sr.nowy_rdzen(t("09:00:00"));
+    r.ust.cel_dzienny_min = 0;
+    r.start(t("09:00:00"));
+    r.tick(t("09:00:06"));
+    r.wez_zdarzenia();
+    r.przelacz_wybor(&miniatura());
+    r.przelacz_wybor(&mail());
+    let w = r.migawka().wybor.unwrap();
+    assert_eq!((w.cel_min, w.przekroczony), (0, false));
+    assert!(dymki(&mut r).is_empty(), "bez „za dużo”");
+    r.zatwierdz_wybor(t("09:00:30"));
+    sesja(&mut r, &miniatura(), "09:10:00", "09:40:00", true);
+    assert!(sr.dziennik("2026-10-30").contains("**Razem:** 30 min · **Plan:**"));
+}

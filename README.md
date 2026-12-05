@@ -44,6 +44,7 @@ Obsidiana. SPEC 2.1 tej części jeszcze nie opisuje; szczegóły są w „Decyz
 | 1 | Okno Hubu: Hub z vaulta, zapisy przez Rust, odświeżanie przy zmianach w vaulcie, położenie i monitor okna, skrót „Hub” na pulpicie, `--hub`, pozycja „Otwórz Hub” w menu | gotowe w kodzie, testy na atrapach; okno do sprawdzenia na Windows |
 | 2 | ▶ przy zadaniu w Hubie włącza licznik (`window.hqSaichan.rozpocznij`, komenda `hub_rozpocznij`); przełączenie z innego zadania za zgodą, jak po Przerwij | gotowe w kodzie, testy rdzenia; przycisk w `view.js` w vaulcie |
 | 3 | Sterowanie trwającą sesją z Hubu: `window.hqSaichan.pauza`, `wznow`, `zrobione`, `przerwij` (te same komendy, co przyciski widgetu) | gotowe w kodzie; przyciski w `view.js` w vaulcie |
+| 4 | Zadania cykliczne `[cykl:: …]`, komentarz do sesji (`window.hqSaichan.komentarz`, komenda `hub_komentarz`), dzień bez celu (`cel_dzienny_min` 0) | gotowe w kodzie, testy rdzenia i dziennika; pole komentarza w `view.js` w vaulcie |
 
 Dwa błędy z wersji 2 miały przyczyny, które poprawka usuwa:
 
@@ -254,6 +255,12 @@ w okienku Ustawienia (działa od razu).
    trafia do planu dnia. Przy innym zadaniu na liczniku Hub pyta o przełączenie; po
    zgodzie bieżące zadanie dostaje swój czas w pliku jak po Przerwij. Przy zapauzowanym
    tym samym zadaniu ▶ wznawia licznik. Po końcu dnia ▶ odmawia z komunikatem.
+9. **Zadanie cykliczne i komentarz:** zadanie z `[cykl:: codziennie]` jest rano zaznaczone
+   w wyborze. Komentarz wpisany w Hubie przy trwającej sesji pojawia się po „ — ” na końcu
+   jej linii w dzienniku. „Zrobione” dopisuje czas, ale ptaszka w `Zadania.md` nie stawia;
+   następnego dnia zadanie znów jest w wyborze.
+10. **Bez celu:** w Ustawieniach wpisz 0 jako dzienny cel. Wybór nie robi się koralowy
+    i nie ma dymka „za dużo”, a podsumowanie pokazuje sam przepracowany czas, bez paska.
 
 Log z przebiegu, także z błędami frontendu, jest w
 `%LOCALAPPDATA%\pl.bozontko.asystentka\logs\asystentka.log`. Wrzuć go do czatu,
@@ -393,6 +400,21 @@ asystentka/
   liczniku kończy się tylko za zgodą (`przelacz`), tak jak po Przerwij; to samo zadanie
   w pauzie wznawia się. Widget się przy tym nie pokazuje, gdy był ukryty: licznik widać
   w Hubie.
+- **Zadania cykliczne.** Pole `[cykl:: …]` (wartość jest tylko opisem, np. `codziennie`)
+  oznacza zadanie bez końca, np. planowanie. Jest zaznaczone w każdym porannym wyborze
+  i przy „Zmień plan”, nawet bez terminu i bez czasu. „Zrobione” zamyka sesję i dopisuje
+  `[czas:: N]`, ale nie stawia `[x]` ani daty: w planie dnia zadanie liczy się jako
+  zrobione, gdy była dziś sesja „Zrobione”. Cofnij niczego w pliku nie odznacza.
+  To rozszerzenie formatu z B3 (nowe pole), zgłoszone tutaj, a nie wpisane do SPEC.
+- **Komentarz do sesji.** Hub może dopisać komentarz do trwającej sesji
+  (`window.hqSaichan.komentarz(tekst)`); pusty go usuwa. Komentarz jest w `dzien.json`
+  przy sesji i trafia na koniec jej linii w dzienniku po „ — ”, w jednej linii, do 500
+  znaków. Cofnij przenosi go do wznowionej sesji.
+- **Dzień bez celu.** `cel_dzienny_min` 0 (w okienkach: 0 godzin) wyłącza cel: wybór nigdy
+  nie jest „za duży”, reakcja na koniec dnia nie bierze celu pod uwagę (najwyżej dumna
+  albo czuła, zależnie od godziny pracy i planu), a dziennik i podsumowanie pokazują sam
+  czas, bez „z celu” i paska. SPEC 2.1 wymaga celu od 15 min do 24 h; to odstępstwo na
+  prośbę właściciela (praca raz 2 h, raz 12 h).
 - **Błędy frontendu:** oba okna (widget i ustawienia) wysyłają nieobsłużone błędy do
   pliku logu, a żadna obietnica z mostu nie jest porzucona bez `.catch` (test w źródłach).
 - **Dodatkowe oficjalne wtyczki:** dialog (wybór pliku i folderu), opener, log.

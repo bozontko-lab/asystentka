@@ -37,8 +37,9 @@ pub enum Reakcja {
 }
 
 impl Reakcja {
+    /// `cel_min` 0 to dzień bez celu: liczy się tylko godzina pracy i wykonany plan.
     pub fn dla(czas_min: u32, cel_min: u32, plan_wykonany: bool) -> Reakcja {
-        match (czas_min >= cel_min, czas_min >= 60, plan_wykonany) {
+        match (cel_min > 0 && czas_min >= cel_min, czas_min >= 60, plan_wykonany) {
             (true, _, true) => Reakcja::Zachwycona,
             (true, _, false) => Reakcja::Zadowolona,
             (false, true, true) => Reakcja::Dumna,
@@ -140,6 +141,10 @@ mod testy {
         assert_eq!(Reakcja::dla(60, cel, false), Reakcja::LekkoPochwalajaca);
         assert_eq!(Reakcja::dla(59, cel, true), Reakcja::Czula);
         assert_eq!(Reakcja::dla(0, cel, false), Reakcja::Zmartwiona);
+        // Bez celu (0) liczy się godzina pracy i plan, nigdy „cel osiągnięty”.
+        assert_eq!(Reakcja::dla(600, 0, true), Reakcja::Dumna);
+        assert_eq!(Reakcja::dla(30, 0, true), Reakcja::Czula);
+        assert_eq!(Reakcja::dla(0, 0, false), Reakcja::Zmartwiona);
         assert_eq!(Reakcja::LekkoPochwalajaca.nazwa(), "lekko pochwalająca");
         assert_eq!(Reakcja::LekkoPochwalajaca.klucz_dymku(), "koniec_pochwala");
     }

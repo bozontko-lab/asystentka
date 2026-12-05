@@ -21,7 +21,8 @@ describe("cel dzienny w godzinach", () => {
     expect(godzinyNaMinuty("4")).toBe(240);
     expect(godzinyNaMinuty("3,5")).toBe(210);
     expect(godzinyNaMinuty(" 0.25 ")).toBe(15);
-    expect(godzinyNaMinuty("0")).toBeNull();
+    expect(godzinyNaMinuty("0")).toBe(0); // bez celu
+    expect(godzinyNaMinuty("0,1")).toBeNull();
     expect(godzinyNaMinuty("25")).toBeNull();
     expect(godzinyNaMinuty("abc")).toBeNull();
     expect(minutyNaGodziny(240)).toBe("4");

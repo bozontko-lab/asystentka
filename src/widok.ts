@@ -47,6 +47,7 @@ function wierszWyboru(z: ZadanieWidok): HTMLElement {
 }
 
 export function sumaWyboru(w: Pick<WyborWidok, "suma_min" | "cel_min">): string {
+  if (w.cel_min <= 0) return `Razem ${minutyTekst(w.suma_min)}`;
   return `Razem ${minutyTekst(w.suma_min)} z celu ${minutyTekst(w.cel_min)}`;
 }
 
@@ -263,6 +264,12 @@ function wypelnienie(udzial: number): HTMLElement {
   return pasek;
 }
 
+/** Czas dnia w podsumowaniu; bez celu (0) sam czas, bez porównania i paska. */
+export function czasDnia(p: { czas_dnia_min: number; cel_min: number }): string {
+  if (p.cel_min <= 0) return `Przepracowane ${minutyTekst(p.czas_dnia_min)}`;
+  return `${minutyTekst(p.czas_dnia_min)} z celu ${minutyTekst(p.cel_min)}`;
+}
+
 /** Podsumowanie dnia: zrobione z zaplanowanych, czas dnia względem celu, czas zadań i lista na jutro (B4). */
 function panelKonca(k: KoniecWidok): HTMLElement {
   const p = k.podsumowanie;
@@ -273,8 +280,8 @@ function panelKonca(k: KoniecWidok): HTMLElement {
     { class: "panel panel-koniec" },
     el("header", { class: "naglowek" }, wczoraj ? "Podsumowanie wczorajszego dnia" : "Podsumowanie dnia"),
     el("div", { class: "suma" }, `Zrobione ${p.zrobione} z ${zadanTekst(p.zaplanowane)}`),
-    el("div", { class: "czas-dnia" }, `${minutyTekst(p.czas_dnia_min)} z celu ${minutyTekst(p.cel_min)}`),
-    el("div", { class: "pasek" }, wypelnienie(udzial)),
+    el("div", { class: "czas-dnia" }, czasDnia(p)),
+    ...(p.cel_min > 0 ? [el("div", { class: "pasek" }, wypelnienie(udzial))] : []),
     el(
       "div",
       { class: "przewijany" },

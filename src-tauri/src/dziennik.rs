@@ -29,6 +29,9 @@ pub struct WpisSesji {
     /// Dźwięk skupienia grał przez większość sesji: linia kończy się „· 40 Hz” (B3, B7).
     #[serde(default)]
     pub dzwiek: bool,
+    /// Komentarz do sesji, na końcu linii po „ — ”.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub komentarz: Option<String>,
 }
 
 /// Sekcja „Podsumowanie dnia”, dopisywana przy końcu pracy.
@@ -76,10 +79,12 @@ impl DzienPracy {
             blok.push('\n');
         }
         let zadan = if self.zaplanowane == 1 { "zadania" } else { "zadań" };
+        // bez celu dnia (0) sam czas, bez „z celu”
+        let cel =
+            if self.cel_min > 0 { format!(" z celu {}", czas::minuty_tekst(self.cel_min)) } else { String::new() };
         blok.push_str(&format!(
-            "\n**Razem:** {} z celu {} · **Plan:** {} z {} {zadan}\n",
+            "\n**Razem:** {}{cel} · **Plan:** {} z {} {zadan}\n",
             czas::minuty_tekst(self.minuty()),
-            czas::minuty_tekst(self.cel_min),
             self.zrobione,
             self.zaplanowane,
         ));
@@ -94,18 +99,27 @@ impl DzienPracy {
     }
 }
 
-/// `- [x] 09:12–10:05 · Scenariusz: intro · 47 min (szac. 60) · Film #1 · FIFA · 40 Hz`
+/// `- [x] 09:12–10:05 · Scenariusz: intro · 47 min (szac. 60) · Film #1 · FIFA · 40 Hz — komentarz`
 pub fn linia(s: &WpisSesji) -> String {
     let godziny = format!("{}–{}", czas::godzina_minuta(s.start), czas::godzina_minuta(s.koniec));
     let projekt =
         if s.projekt.is_empty() || s.projekt == BEZ_PROJEKTU { String::new() } else { format!(" · {}", s.projekt) };
     let dzwiek = if s.dzwiek { " · 40 Hz" } else { "" };
+    let komentarz = s.komentarz.as_deref().map(|k| format!(" — {k}")).unwrap_or_default();
     if s.zrobione {
         let szacunek = s.szac_min.map(|m| format!(" (szac. {m})")).unwrap_or_default();
-        format!("- [x] {godziny} · {} · {} min{szacunek}{projekt}{dzwiek}", s.zadanie, s.minuty)
+        format!("- [x] {godziny} · {} · {} min{szacunek}{projekt}{dzwiek}{komentarz}", s.zadanie, s.minuty)
     } else {
-        format!("- [ ] {godziny} · {} · {} min · w toku{projekt}{dzwiek}", s.zadanie, s.minuty)
+        format!("- [ ] {godziny} · {} · {} min · w toku{projekt}{dzwiek}{komentarz}", s.zadanie, s.minuty)
     }
+}
+
+/// Komentarz do sesji w jednej linii dziennika: bez nowych linii i nadmiarowych spacji, do 500 znaków.
+/// Pusty to brak komentarza.
+pub fn komentarz_sesji(tekst: &str) -> Option<String> {
+    let jedna_linia = tekst.split_whitespace().collect::<Vec<_>>().join(" ");
+    let k: String = jedna_linia.chars().take(500).collect();
+    (!k.is_empty()).then_some(k)
 }
 
 /// Dzieli tekst na linie frontmattera i resztę pliku.
@@ -252,6 +266,7 @@ Na jutro: Montaż: plansze 1–5, Odpisać na maila od montażysty
             minuty,
             zrobione,
             dzwiek: false,
+            komentarz: None,
         }
     }
 
@@ -375,6 +390,33 @@ Na jutro: Montaż: plansze 1–5, Odpisać na maila od montażysty
         let brak = vault.path().join("brak").join("Dziennik pracy");
         assert!(zapisz(&brak, &dzien_z_przykladu()).is_err());
         assert!(!brak.exists());
+    }
+
+    #[test]
+    fn komentarz_sesji_na_koncu_linii() {
+        let mut w = wpis("Planowanie", 30, "2026-10-30T08:30:00+01:00", "2026-10-30T08:50:00+01:00", 20, true);
+        w.komentarz = komentarz_sesji("  ustalone:\n montaż  w piątek ");
+        assert_eq!(
+            linia(&w),
+            "- [x] 08:30–08:50 · Planowanie · 20 min (szac. 30) · Film #1 · FIFA — ustalone: montaż w piątek"
+        );
+        w.zrobione = false;
+        w.dzwiek = true;
+        assert_eq!(
+            linia(&w),
+            "- [ ] 08:30–08:50 · Planowanie · 20 min · w toku · Film #1 · FIFA · 40 Hz — ustalone: montaż w piątek"
+        );
+        assert_eq!(komentarz_sesji(" \n "), None, "pusty to brak komentarza");
+        assert_eq!(komentarz_sesji(&"a".repeat(600)).map(|k| k.chars().count()), Some(500));
+    }
+
+    #[test]
+    fn bez_celu_razem_bez_porownania() {
+        let mut d = dzien_z_przykladu();
+        d.cel_min = 0;
+        let blok = d.blok();
+        assert!(blok.contains("**Razem:** 2 h 12 min · **Plan:** 2 z 4 zadań"), "{blok}");
+        assert!(!blok.contains("z celu"));
     }
 
     #[test]

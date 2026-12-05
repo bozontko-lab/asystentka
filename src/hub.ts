@@ -50,6 +50,8 @@ export interface SaichanHubu {
   wznow(): Promise<void>;
   zrobione(): Promise<void>;
   przerwij(): Promise<void>;
+  /** Komentarz do trwającej sesji (pusty usuwa); trafia do jej wpisu w dzienniku. */
+  komentarz(tekst: string): Promise<void>;
 }
 
 declare global {
@@ -163,6 +165,10 @@ const saichan: SaichanHubu = {
   wznow: () => sesja("wznow"),
   zrobione: () => sesja("zrobione"),
   przerwij: () => sesja("przerwij"),
+  async komentarz(tekst) {
+    await invoke("hub_komentarz", { tekst });
+    zaplanuj(0, true);
+  },
 };
 
 // ---- dane z dysku ----------------------------------------------------------------------
@@ -202,7 +208,9 @@ function podpisZDnia(tekst: string | null): string {
   try {
     const d = JSON.parse(tekst) as Record<string, unknown>;
     const s = d.sesja as Record<string, unknown> | null | undefined;
-    const sesja = s ? [s.projekt, s.zadanie, s.start, Boolean(s.pauza), Array.isArray(s.odcinki) ? s.odcinki.length : 0] : null;
+    const sesja = s
+      ? [s.projekt, s.zadanie, s.start, Boolean(s.pauza), Array.isArray(s.odcinki) ? s.odcinki.length : 0, s.komentarz ?? null]
+      : null;
     return JSON.stringify([d.data, d.zamkniety, d.plan, sesja, Array.isArray(d.sesje) ? d.sesje.length : 0]);
   } catch {
     return tekst;
