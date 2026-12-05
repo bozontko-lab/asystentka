@@ -132,6 +132,7 @@ impl Magazyn {
                             minuty: s.get("minuty").and_then(|m| m.as_u64()).unwrap_or(0) as u32,
                             zrobione: s.get("status").and_then(|m| m.as_str()) == Some("Zrobione"),
                             dzwiek: false,
+                            komentarz: None,
                         })
                     })
                     .collect()

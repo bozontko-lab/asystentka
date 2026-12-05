@@ -84,6 +84,9 @@ pub struct Sesja {
     /// Od kiedy dźwięk gra w tej chwili.
     #[serde(default)]
     pub dzwiek_od: Option<Chwila>,
+    /// Komentarz do tej sesji (np. co ustaliłem przy planowaniu): trafia do wpisu w dzienniku.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub komentarz: Option<String>,
 }
 
 impl Sesja {
@@ -98,6 +101,7 @@ impl Sesja {
             przypomnienia: 0,
             dzwiek_s: 0,
             dzwiek_od: None,
+            komentarz: None,
         }
     }
 

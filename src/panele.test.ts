@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { czasWiersza, czescSzacunku, moznaZaczac, minutyBezczynnosci, ponadSzacunkiem, sumaWyboru } from "./widok";
+import {
+  czasDnia,
+  czasWiersza,
+  czescSzacunku,
+  moznaZaczac,
+  minutyBezczynnosci,
+  ponadSzacunkiem,
+  sumaWyboru,
+} from "./widok";
 
 describe("wiersz listy planu", () => {
   it("pokazuje ✓, czas względem szacunku albo sam szacunek", () => {
@@ -27,6 +35,9 @@ describe("wybór zadań", () => {
 
   it("suma pokazuje czas zadań i cel", () => {
     expect(sumaWyboru({ suma_min: 75, cel_min: 240 })).toBe("Razem 1 h 15 min z celu 4 h");
+    expect(sumaWyboru({ suma_min: 75, cel_min: 0 })).toBe("Razem 1 h 15 min");
+    expect(czasDnia({ czas_dnia_min: 75, cel_min: 240 })).toBe("1 h 15 min z celu 4 h");
+    expect(czasDnia({ czas_dnia_min: 75, cel_min: 0 })).toBe("Przepracowane 1 h 15 min");
   });
 });
 

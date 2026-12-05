@@ -398,6 +398,12 @@ pub async fn hub_rozpocznij(apl: Apl<'_>, projekt: String, zadanie: String, prze
     })
 }
 
+/// Komentarz do trwającej sesji z Hubu (np. przy planowaniu); trafia do jej wpisu w dzienniku.
+#[tauri::command]
+pub async fn hub_komentarz(apl: Apl<'_>, tekst: String) -> Result<(), String> {
+    apl.inner().wykonaj(|r, _| r.ustaw_komentarz(&tekst))
+}
+
 /// `dzien.json` Saichan dla Hubu (tylko odczyt).
 #[tauri::command]
 pub async fn hub_dzien(apl: Apl<'_>) -> Result<Option<String>, String> {

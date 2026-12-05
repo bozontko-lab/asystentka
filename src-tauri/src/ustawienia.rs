@@ -140,8 +140,8 @@ impl Ustawienia {
         if self.folder_dziennika().is_none() {
             bledy.push("Wskaż folder dziennika.".to_string());
         }
-        if !(15..=1440).contains(&self.cel_dzienny_min) {
-            bledy.push("Cel dzienny musi mieć od 15 minut do 24 godzin.".to_string());
+        if self.cel_dzienny_min != 0 && !(15..=1440).contains(&self.cel_dzienny_min) {
+            bledy.push("Cel dzienny musi mieć od 15 minut do 24 godzin albo 0 (bez celu).".to_string());
         }
         if czas::parsuj_godzine(&self.godzina_konca_dnia).is_none() {
             bledy.push("Godzina zamknięcia dnia ma format GG:MM, np. 22:00.".to_string());
@@ -527,6 +527,19 @@ mod testy {
             ..Ustawienia::default()
         };
         assert_eq!(zle.waliduj().len(), 6);
+    }
+
+    #[test]
+    fn cel_zero_to_dzien_bez_celu() {
+        let u = |cel| Ustawienia {
+            imie: "Ola".into(),
+            plik_zadan: "/v/Zadania.md".into(),
+            cel_dzienny_min: cel,
+            ..Ustawienia::default()
+        };
+        assert!(u(0).waliduj().is_empty(), "0 = bez celu");
+        assert_eq!(u(14).waliduj().len(), 1);
+        assert_eq!(u(1441).waliduj().len(), 1);
     }
 
     #[test]

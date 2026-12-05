@@ -619,6 +619,11 @@ impl Rdzen {
             let dzis_zrobione =
                 self.dz.sesje.iter().any(|s| s.zrobione && s.projekt == k.projekt && s.zadanie == k.zadanie);
             match self.zadanie(k) {
+                // zadanie cykliczne nigdy nie ma ptaszka: na dziś zrobione, gdy była sesja „Zrobione”
+                Some(z) if z.cykliczne => {
+                    zaplanowane += 1;
+                    zrobione += u32::from(dzis_zrobione);
+                }
                 Some(z) => {
                     zaplanowane += 1;
                     zrobione += u32::from(z.zrobione);
@@ -1045,15 +1050,27 @@ impl Rdzen {
     /// planu, a przy pierwszym wyborze dnia zadania w toku, niedokończone z
     /// poprzedniego planu oraz te z terminem na dziś albo wcześniejszym
     /// (termin to dzień, na który zadanie jest zaplanowane, np. w Hubie).
+    /// Zadania cykliczne są w wyborze zawsze, także gdy plan dnia już jest.
     fn domyslny_wybor(&self) -> BTreeSet<Klucz> {
+        let cykliczne = self.zadania.otwarte().filter(|z| z.cykliczne).map(|z| z.klucz.clone());
         if !self.dz.plan.is_empty() {
-            return self.dz.plan.iter().filter(|k| self.zadanie(k).is_some_and(|z| !z.zrobione)).cloned().collect();
+            return self
+                .dz
+                .plan
+                .iter()
+                .filter(|k| self.zadanie(k).is_some_and(|z| !z.zrobione))
+                .cloned()
+                .chain(cykliczne)
+                .collect();
         }
         let dzis = self.dz.data;
         self.zadania
             .otwarte()
             .filter(|z| {
-                z.w_toku() || self.dz.przeniesione.contains(&z.klucz) || z.termin.is_some_and(|termin| termin <= dzis)
+                z.cykliczne
+                    || z.w_toku()
+                    || self.dz.przeniesione.contains(&z.klucz)
+                    || z.termin.is_some_and(|termin| termin <= dzis)
             })
             .map(|z| z.klucz.clone())
             .collect()
@@ -1063,8 +1080,10 @@ impl Rdzen {
         self.wybor.iter().filter_map(|k| self.zadanie(k)).map(|z| self.pozostaly_czas(z)).sum()
     }
 
+    /// Bez celu dnia (0) wybór nigdy nie jest „za duży”.
     fn przekroczony(&self) -> bool {
-        f64::from(self.suma_wyboru()) > f64::from(self.ust.cel_dzienny_min) * PROG_ZA_DUZO
+        self.ust.cel_dzienny_min > 0
+            && f64::from(self.suma_wyboru()) > f64::from(self.ust.cel_dzienny_min) * PROG_ZA_DUZO
     }
 
     /// Stan „Wybór zadań”: pierwszy start dnia albo „Zmień plan”.
@@ -1272,6 +1291,14 @@ impl Rdzen {
         };
     }
 
+    /// Komentarz do trwającej sesji (z okna Hubu); pusty go usuwa. Trafia do wpisu w dzienniku.
+    pub fn ustaw_komentarz(&mut self, tekst: &str) -> Result<(), String> {
+        let s = self.dz.sesja.as_mut().ok_or_else(|| "nie trwa żadna sesja".to_string())?;
+        s.komentarz = crate::dziennik::komentarz_sesji(tekst);
+        self.brudny = true;
+        Ok(())
+    }
+
     pub fn przerwij(&mut self, teraz: Chwila) {
         if self.dz.sesja.is_none() {
             return;
@@ -1299,8 +1326,12 @@ impl Rdzen {
         };
         wpis.zrobione = false;
         let data = czas::dzien(wpis.start);
+        let komentarz = wpis.komentarz.clone();
+        // Zadanie cykliczne nie dostało ptaszka, więc nie ma czego odznaczać.
+        let cykliczne = self.zadanie(&klucz).is_some_and(|z| z.cykliczne);
         // Ptaszek, który jeszcze czeka w kolejce (plik był zajęty), po prostu nie trafi do pliku.
         match self.dz.oczekujace.iter().rposition(|e| e.klucz == klucz && !e.odznacz && e.zrobione.is_some()) {
+            _ if cykliczne => {}
             Some(i) => self.dz.oczekujace[i].zrobione = None,
             None => {
                 self.dz.oczekujace.push(Edycja { klucz: klucz.clone(), minuty: 0, zrobione: Some(data), odznacz: true })
@@ -1312,7 +1343,9 @@ impl Rdzen {
         let (szac_min, czas_pliku_min) = self.zadanie(&klucz).map_or((None, 0), |z| (z.szac_min, self.czas_zadania(z)));
         self.pozna_praca(teraz);
         self.dymek("cofniete", &[("zadanie", klucz.zadanie.clone())]);
-        self.dz.sesja = Some(Sesja::nowa(ZadanieSesji { klucz, szac_min, czas_pliku_min }, teraz));
+        let mut sesja = Sesja::nowa(ZadanieSesji { klucz, szac_min, czas_pliku_min }, teraz);
+        sesja.komentarz = komentarz;
+        self.dz.sesja = Some(sesja);
         self.faza = Faza::Lista;
         self.brudny = true;
         self.zapisz_stan(teraz);
@@ -1597,6 +1630,8 @@ impl Rdzen {
             return None;
         }
         let minuty = czas::sekundy_na_minuty(sekundy);
+        // zadanie cykliczne nie dostaje ptaszka w pliku: „Zrobione” zamyka tylko dzisiejszą sesję
+        let cykliczne = self.zadanie(&s.zadanie.klucz).is_some_and(|z| z.cykliczne);
         let wpis = WpisSesji {
             projekt: s.zadanie.klucz.projekt.clone(),
             zadanie: s.zadanie.klucz.zadanie.clone(),
@@ -1607,12 +1642,13 @@ impl Rdzen {
             minuty,
             zrobione,
             dzwiek: s.dzwiek_wiekszosc(teraz),
+            komentarz: s.komentarz.clone(),
         };
         self.dz.sesje.push(wpis.clone());
         self.dz.oczekujace.push(Edycja {
             klucz: s.zadanie.klucz.clone(),
             minuty,
-            zrobione: zrobione.then_some(s.dzien),
+            zrobione: (zrobione && !cykliczne).then_some(s.dzien),
             odznacz: false,
         });
         log::info!(

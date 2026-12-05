@@ -45,6 +45,9 @@ pub struct Zadanie {
     pub termin: Option<NaiveDate>,
     /// Numer linii w pliku (od 0).
     pub linia: usize,
+    /// Zadanie cykliczne (`[cykl:: …]`, np. planowanie): co dzień w porannym wyborze, a „Zrobione”
+    /// zamyka tylko sesję, bez ptaszka w pliku.
+    pub cykliczne: bool,
 }
 
 impl Zadanie {
@@ -192,13 +195,14 @@ pub fn parsuj(tekst: &str) -> PlikZadan {
         if nazwa.is_empty() {
             continue;
         }
-        let (mut szac_min, mut czas_min, mut termin) = (None, 0, None);
+        let (mut szac_min, mut czas_min, mut termin, mut cykliczne) = (None, 0, None, false);
         for pole in re_pole().captures_iter(tresc) {
             let wartosc = pole[2].trim();
             match pole[1].to_lowercase().as_str() {
                 "szac" => szac_min = wartosc.parse::<u32>().ok(),
                 "czas" => czas_min = wartosc.parse::<u32>().unwrap_or(0),
                 "termin" => termin = NaiveDate::parse_from_str(wartosc, "%Y-%m-%d").ok(),
+                "cykl" => cykliczne = true,
                 _ => {}
             }
         }
@@ -209,6 +213,7 @@ pub fn parsuj(tekst: &str) -> PlikZadan {
             czas_min,
             termin,
             linia: nr,
+            cykliczne,
         });
     }
     wynik
@@ -555,6 +560,16 @@ mod testy {
                 ("A", "Plus", false),
             ]
         );
+    }
+
+    #[test]
+    fn pole_cykl_oznacza_zadanie_cykliczne() {
+        let p = parsuj(
+            "## Organizacja\n- [ ] Planowanie [cykl:: codziennie] [opis:: tydzień i dzień]\n- [ ] Raz [szac:: 10]\n",
+        );
+        assert_eq!(p.zadania[0].klucz, Klucz::new("Organizacja", "Planowanie"), "pola nie wchodzą do klucza");
+        assert!(p.zadania[0].cykliczne);
+        assert!(!p.zadania[1].cykliczne);
     }
 
     #[test]
